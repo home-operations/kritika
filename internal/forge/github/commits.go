@@ -92,3 +92,17 @@ func (c *Client) OpenPullRequestsFrom(ctx context.Context, owner, repo, branch s
 	}
 	return numbers, nil
 }
+
+// Commit implements forge.Client.
+func (c *Client) Commit(ctx context.Context, owner, repo, sha string) (forge.CommitInfo, error) {
+	rc, _, err := c.api.Repositories.GetCommit(ctx, owner, repo, sha, nil)
+	if err != nil {
+		return forge.CommitInfo{}, fmt.Errorf("github: commit %s of %s/%s: %w", sha, owner, repo, err)
+	}
+	subject, _, _ := strings.Cut(rc.GetCommit().GetMessage(), "\n")
+	info := forge.CommitInfo{Subject: strings.TrimSpace(subject), Author: rc.GetAuthor().GetLogin()}
+	for _, parent := range rc.Parents {
+		info.Parents = append(info.Parents, parent.GetSHA())
+	}
+	return info, nil
+}

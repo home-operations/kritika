@@ -93,3 +93,14 @@ func TestOpenPullRequestsFrom(t *testing.T) {
 		t.Fatalf("requests = %v", f.requests)
 	}
 }
+
+// TestCommit: a commit says its subject, its parents and its author.
+func TestCommit(t *testing.T) {
+	f, c := newFakeAPI(t)
+	f.reply("GET /api/v3/repos/o/r/commits/c0ffee", 200,
+		`{"sha":"c0ffee","commit":{"message":"fix: x\n\nbody"},"author":{"login":"kritika[bot]"},"parents":[{"sha":"abc"}]}`)
+	got, err := c.Commit(t.Context(), "o", "r", "c0ffee")
+	if err != nil || got.Subject != "fix: x" || got.Author != "kritika[bot]" || len(got.Parents) != 1 || got.Parents[0] != "abc" {
+		t.Fatalf("Commit = %+v, %v", got, err)
+	}
+}

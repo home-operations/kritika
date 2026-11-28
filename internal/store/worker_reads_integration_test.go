@@ -233,7 +233,8 @@ func checkBaselineOpen(t *testing.T, s *Store, ctx context.Context, account, prI
 }
 
 // checkHeadHeld: a head that kritika records fixes onto is held in its
-// repository until it is taken back, and no other head is.
+// repository until it is released or taken back, and recording it again
+// holds it again. No other head is held.
 func checkHeadHeld(t *testing.T, s *Store, ctx context.Context, account, prID string) {
 	t.Helper()
 	err := s.WithAccount(ctx, account, func(tx pgx.Tx) error {
@@ -254,6 +255,27 @@ func checkHeadHeld(t *testing.T, s *Store, ctx context.Context, account, prID st
 		}
 		if !held("held-head") || held("other-head") {
 			t.Fatalf("held = %v for the head fixes go onto, %v for another", held("held-head"), held("other-head"))
+		}
+		if err := ReleaseAppliedOnto(ctx, tx, prID, "held-head"); err != nil {
+			return err
+		}
+		if held("held-head") {
+			t.Fatal("a released head is still held")
+		}
+		if err := RecordAppliedOnto(ctx, tx, prID, "held-head"); err != nil {
+			return err
+		}
+		if !held("held-head") {
+			t.Fatal("a head recorded again after its release is not held")
+		}
+		if err := ReleaseAppliedOnto(ctx, tx, prID, "held-head"); err != nil {
+			return err
+		}
+		if err := RecordAppliedCommit(ctx, tx, prID, "held-head", "fix-commit"); err != nil {
+			return err
+		}
+		if !held("held-head") {
+			t.Fatal("a released head whose commit was confirmed is not held")
 		}
 		if err := UnrecordAppliedOnto(ctx, tx, prID, "held-head"); err != nil {
 			return err

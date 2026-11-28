@@ -65,9 +65,11 @@ func ReplacePublication(ctx context.Context, tx pgx.Tx, reviewID string, previou
 // the planner cannot turn into index lookups.
 func ReadPublication(ctx context.Context, tx pgx.Tx, jobID int64) (Publication, error) {
 	var p Publication
+	targets := append([]any{&p.JobID, &p.ReviewID, &p.PullRequestID, &p.HeadSHA, &p.Payload, &p.Status, &p.CancelRequested,
+		&p.RepositoryID, &p.Repository, &p.Number, &p.AuthorIsBot, &p.HeadRef, &p.Fork}, p.Applied.scanTargets()...)
 	err := tx.QueryRow(ctx, `SELECT r.river_job_id, r.id, r.pull_request_id, r.head_sha, r.publication, r.status,
 		r.cancel_requested_at IS NOT NULL, p.repository_id, repo.name, p.number, p.author_is_bot,
-		p.head_ref, p.fork, p.applied_onto, p.applied_commits,
+		p.head_ref, p.fork, `+appliedColumns+`,
 		CASE WHEN p.state = 'open' OR r.created_at < p.closed_at THEN ''
 			WHEN p.merged THEN 'the pull request was merged' ELSE 'the pull request is closed' END
 		FROM reviews r JOIN pull_requests p ON p.id = r.pull_request_id JOIN repositories repo ON repo.id = p.repository_id
@@ -75,8 +77,7 @@ func ReadPublication(ctx context.Context, tx pgx.Tx, jobID int64) (Publication, 
 			UNION SELECT review_id FROM runner_runs WHERE river_job_id = $1 AND review_id IS NOT NULL)
 		AND (r.publication IS NOT NULL OR (r.status = 'prepared' AND r.cancel_requested_at IS NOT NULL))
 		ORDER BY r.created_at DESC LIMIT 1`, jobID).
-		Scan(&p.JobID, &p.ReviewID, &p.PullRequestID, &p.HeadSHA, &p.Payload, &p.Status, &p.CancelRequested,
-			&p.RepositoryID, &p.Repository, &p.Number, &p.AuthorIsBot, &p.HeadRef, &p.Fork, &p.Applied.Onto, &p.Applied.Commits, &p.Closed)
+		Scan(append(targets, &p.Closed)...)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return p, ErrNotFound
 	}

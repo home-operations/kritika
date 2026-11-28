@@ -146,6 +146,14 @@ func (p Permission) Valid() bool {
 	return false
 }
 
+// CommitInfo is what a commit says of itself: its subject, its parents, and
+// the login of the account that authored it, "" where the forge knows none.
+type CommitInfo struct {
+	Subject string
+	Parents []string
+	Author  string
+}
+
 // FileChange is the whole new content of the file at Path.
 type FileChange struct {
 	Path    string
@@ -309,6 +317,9 @@ type Client interface {
 	// PullRequest returns one pull request as it stands, open or closed. A
 	// missing one is an error wrapping ErrNotFound.
 	PullRequest(ctx context.Context, owner, repo string, number int) (OpenPullRequest, error)
+	// Commit returns what commit sha of owner/repo says of itself. A forge
+	// without the API returns ErrUnsupported.
+	Commit(ctx context.Context, owner, repo, sha string) (CommitInfo, error)
 	// OpenPullRequestsFrom returns the numbers of the open pull requests
 	// whose head is branch of owner/repo, as they stand. A forge without the
 	// API returns ErrUnsupported.

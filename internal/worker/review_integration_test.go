@@ -208,6 +208,10 @@ func (l *localForge) CommitFiles(context.Context, string, string, string, string
 	return "", forge.ErrUnsupported
 }
 
+func (l *localForge) Commit(context.Context, string, string, string) (forge.CommitInfo, error) {
+	return forge.CommitInfo{}, forge.ErrUnsupported
+}
+
 func (l *localForge) OpenPullRequestsFrom(context.Context, string, string, string) ([]int, error) {
 	return nil, forge.ErrUnsupported
 }

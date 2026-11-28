@@ -440,6 +440,12 @@ func (c *Client) CommitSubject(ctx context.Context, owner, repo, sha string) (st
 	return strings.TrimSpace(subject), nil
 }
 
+// Commit implements forge.Client. Applying suggested fixes, its one
+// caller, is not built for Forgejo and Gitea yet.
+func (c *Client) Commit(context.Context, string, string, string) (forge.CommitInfo, error) {
+	return forge.CommitInfo{}, forge.ErrUnsupported
+}
+
 // OpenPullRequestsFrom implements forge.Client. Applying suggested fixes,
 // its one caller, is not built for Forgejo and Gitea yet.
 func (c *Client) OpenPullRequestsFrom(context.Context, string, string, string) ([]int, error) {

@@ -92,6 +92,16 @@ func (p *publishPhase) applyFixes(ctx context.Context, findings []review.Finding
 	if !state.Open || state.Head != p.pr.headSHA {
 		return false, ""
 	}
+	// A delivery that recorded this head before is made again. Its commit
+	// can have landed and moved the pull request on, which the stored head
+	// does not show yet: one at the branch's tip is recorded first.
+	recorded := slices.Contains(p.pr.applied.Onto, p.pr.headSHA)
+	if recorded {
+		if sha := p.landedFixes(ctx); sha != "" {
+			p.recordCommit(ctx, sha)
+			return true, "kritika applied suggested fixes in " + review.ShortSHA(sha)
+		}
+	}
 	// The forge's word on the pull request is newer than the stored one: it
 	// can have closed with no event read yet.
 	owner, repo := p.pr.ownerRepo()
@@ -100,7 +110,7 @@ func (p *publishPhase) applyFixes(ctx context.Context, findings []review.Finding
 	case err != nil:
 		p.logger.Warn("suggested fixes not applied: the pull request could not be read from the forge", "error", err)
 		return false, "suggested fixes were not applied: the pull request could not be read"
-	case live.State != "open" || live.Fork || live.HeadSHA != p.pr.headSHA:
+	case live.State != "open" || live.Fork || live.HeadSHA != p.pr.headSHA || live.HeadRef != p.pr.headRef:
 		return false, ""
 	}
 	// Another open pull request from the branch would move with the commit,
@@ -124,16 +134,8 @@ func (p *publishPhase) applyFixes(ctx context.Context, findings []review.Finding
 	if len(files) == 0 {
 		return false, ""
 	}
-	// A delivery that recorded this head before is made again: its commit
-	// at the branch's tip is the one that landed, and otherwise it commits
-	// again, onto the head that the branch must still point at.
-	recorded := slices.Contains(p.pr.applied.Onto, p.pr.headSHA)
-	if recorded {
-		if sha := p.landedFixes(ctx); sha != "" {
-			p.recordCommit(ctx, sha)
-			return true, appliedNote(len(fixed), sha)
-		}
-	}
+	// Otherwise it commits again, onto the head that the branch must still
+	// point at.
 	sha, applied, note := p.commitFixes(ctx, fixed, files, !recorded)
 	if applied && sha != "" {
 		p.logger.Info("suggested fixes applied", "commit", sha, "fixes", len(fixed))
@@ -153,18 +155,21 @@ func heldForFixes(held bool, state forge.StatusState, desc string) (forge.Status
 	return state, desc
 }
 
-// settleFixes settles an attempt to commit fixes onto the head that keeps
-// the head's status held (heldForFixes), on a review someone asked for: a
-// commit of it at the branch's tip is recorded, and a branch that still
-// points at the head shows that none landed, so the head is taken back. By
-// the time someone asks, a commit that the attempt made has landed. It
-// settles nothing on a review that runs by itself, nor where the branch
-// cannot be read.
+// settleFixes releases, on a review someone asked for, the status hold that
+// an attempt to commit fixes onto the head keeps (heldForFixes), where the
+// branch still points at the head and no commit of the attempt was
+// confirmed. The head stays recorded: whether a commit landed is unknown, so
+// the pull request is still not approved unless review.approve.applied
+// allows it. kritika's commit at the branch's tip is recorded instead. A
+// head whose commit kritika confirmed keeps its hold, even on a branch reset
+// to it. It settles nothing on a review that runs by itself, nor where the
+// branch cannot be read.
 func (p *publishPhase) settleFixes(ctx context.Context) {
 	if p.trigger != jobs.TriggerManual || p.pr.headRef == "" {
 		return
 	}
-	if err := p.w.reloadApplied(ctx, p.account.ID(), p.pr); err != nil || !slices.Contains(p.pr.applied.Onto, p.pr.headSHA) {
+	if err := p.w.reloadApplied(ctx, p.account.ID(), p.pr); err != nil || !slices.Contains(p.pr.applied.Onto, p.pr.headSHA) ||
+		slices.Contains(p.pr.applied.Landed, p.pr.headSHA) {
 		return
 	}
 	owner, repo := p.pr.ownerRepo()
@@ -173,8 +178,14 @@ func (p *publishPhase) settleFixes(ctx context.Context) {
 	case err != nil:
 		p.logger.Warn("fixes on the head not settled: the branch could not be read", "error", err)
 	case tip == p.pr.headSHA:
-		p.logger.Info("fixes on the head settled: none landed")
-		p.unrecordApplied(ctx)
+		if err := p.w.Store.WithAccount(ctx, p.account.ID(), func(tx pgx.Tx) error {
+			return store.ReleaseAppliedOnto(ctx, tx, p.pr.id, p.pr.headSHA)
+		}); err != nil {
+			p.logger.Warn("the status hold on the head stays", "error", err)
+			return
+		}
+		p.logger.Info("status hold on the head released: no commit of fixes is confirmed")
+		p.pr.applied.Released = append(p.pr.applied.Released, p.pr.headSHA)
 	default:
 		if sha := p.landedFixes(ctx); sha != "" {
 			p.recordCommit(ctx, sha)
@@ -245,11 +256,11 @@ func (p *publishPhase) commitFixes(
 ) (sha string, applied bool, note string) {
 	const unknown = "kritika may have applied suggested fixes: the forge did not say"
 	owner, repo := p.pr.ownerRepo()
-	if fresh {
-		if err := p.recordApplied(ctx, store.RecordAppliedOnto, p.pr.headSHA, &p.pr.applied.Onto); err != nil {
-			p.logger.Warn("suggested fixes not applied: the head was not recorded", "error", err)
-			return "", false, "suggested fixes were not applied: kritika could not record them"
-		}
+	// Recording the head holds its status again, where a review someone
+	// asked for released it.
+	if err := p.holdHead(ctx); err != nil {
+		p.logger.Warn("suggested fixes not applied: the head was not recorded", "error", err)
+		return "", false, "suggested fixes were not applied: kritika could not record them"
 	}
 	takeBack := func(note string) (string, bool, string) {
 		if !fresh {
@@ -257,6 +268,12 @@ func (p *publishPhase) commitFixes(
 		}
 		p.unrecordApplied(ctx)
 		return "", false, note
+	}
+	// A status that passed before the head was held must not stand while
+	// the fixes land.
+	if err := p.client.SetStatus(ctx, owner, repo, p.pr.headSHA, forge.StatusPending, "kritika: applying suggested fixes"); err != nil {
+		p.logger.Warn("suggested fixes not applied: the head's status was not held", "error", err)
+		return takeBack("suggested fixes were not applied: the head's status could not be held")
 	}
 	if _, err := p.client.DismissApprovals(ctx, owner, repo, p.pr.number, "kritika: applying suggested fixes."); err != nil {
 		p.logger.Warn("suggested fixes not applied: kritika's approval was not dismissed", "error", err)
@@ -282,41 +299,57 @@ func (p *publishPhase) commitFixes(
 // recordCommit records sha, kritika's commit of fixes. Failing that, the head
 // it was made onto, recorded before, stands for it.
 func (p *publishPhase) recordCommit(ctx context.Context, sha string) {
-	if err := p.recordApplied(ctx, store.RecordAppliedCommit, sha, &p.pr.applied.Commits); err != nil {
+	if err := p.w.Store.WithAccount(ctx, p.account.ID(), func(tx pgx.Tx) error {
+		return store.RecordAppliedCommit(ctx, tx, p.pr.id, p.pr.headSHA, sha)
+	}); err != nil {
 		p.logger.Warn("the commit of suggested fixes was not recorded; the head it was made on stands for it", "commit", sha, "error", err)
+		return
 	}
+	p.pr.applied.Commits = appendNew(p.pr.applied.Commits, sha)
+	p.pr.applied.Landed = appendNew(p.pr.applied.Landed, p.pr.headSHA)
+	p.pr.applied.Released = slices.DeleteFunc(p.pr.applied.Released, func(c string) bool { return c == p.pr.headSHA })
+}
+
+// holdHead records the head among those that kritika commits fixes onto,
+// which holds its status (store.RecordAppliedOnto).
+func (p *publishPhase) holdHead(ctx context.Context) error {
+	if err := p.w.Store.WithAccount(ctx, p.account.ID(), func(tx pgx.Tx) error {
+		return store.RecordAppliedOnto(ctx, tx, p.pr.id, p.pr.headSHA)
+	}); err != nil {
+		return err
+	}
+	p.pr.applied.Onto = appendNew(p.pr.applied.Onto, p.pr.headSHA)
+	p.pr.applied.Released = slices.DeleteFunc(p.pr.applied.Released, func(c string) bool { return c == p.pr.headSHA })
+	return nil
+}
+
+// appendNew is list with sha added where it lacks it.
+func appendNew(list []string, sha string) []string {
+	if slices.Contains(list, sha) {
+		return list
+	}
+	return append(list, sha)
 }
 
 // landedFixes is kritika's commit of fixes onto the head that the branch
-// points at, known by its subject, "" when the branch cannot be read or
-// points at another commit. A commit whose answer was lost can still land
-// after the branch is read, so "" does not say that none did.
+// points at, "" when the branch cannot be read or points at another commit.
+// The commit is kritika's where its subject names the head, its one parent
+// is the head, and kritika's bot authored it. A commit whose answer was lost
+// can still land after the branch is read, so "" does not say that none did.
 func (p *publishPhase) landedFixes(ctx context.Context) string {
 	owner, repo := p.pr.ownerRepo()
 	tip, _, err := p.client.BranchTip(ctx, owner, repo, p.pr.headRef)
 	if err != nil || tip == p.pr.headSHA {
 		return ""
 	}
-	if subject, err := p.client.CommitSubject(ctx, owner, repo, tip); err == nil && subject == fixesSubject(p.pr.headSHA) {
-		return tip
+	info, err := p.client.Commit(ctx, owner, repo, tip)
+	if err != nil || info.Subject != fixesSubject(p.pr.headSHA) || !slices.Equal(info.Parents, []string{p.pr.headSHA}) {
+		return ""
 	}
-	return ""
-}
-
-// recordApplied records sha with record, and adds it to list, the pull
-// request's own record of it.
-func (p *publishPhase) recordApplied(
-	ctx context.Context, record func(context.Context, pgx.Tx, string, string) error, sha string, list *[]string,
-) error {
-	if err := p.w.Store.WithAccount(ctx, p.account.ID(), func(tx pgx.Tx) error {
-		return record(ctx, tx, p.pr.id, sha)
-	}); err != nil {
-		return err
+	if login, err := p.client.BotLogin(ctx); err != nil || !strings.EqualFold(info.Author, login) {
+		return ""
 	}
-	if !slices.Contains(*list, sha) {
-		*list = append(*list, sha)
-	}
-	return nil
+	return tip
 }
 
 // unrecordApplied takes back the head that a commit which was refused, or
