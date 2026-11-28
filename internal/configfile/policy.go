@@ -19,6 +19,7 @@ const (
 	keyFallback       = "review.fallback"
 	keyEffort         = "review.effort"
 	keyApprove        = "review.approve"
+	keyApply          = "review.apply"
 	keyFixes          = "review.fixes"
 	keyIncremental    = "review.incremental"
 	keyDiagram        = "review.diagram"
@@ -48,6 +49,8 @@ var Policies = []string{
 	keyApprove,
 	"review.approve.findings",
 	"review.approve.risk",
+	"review.approve.applied",
+	keyApply,
 	keyIncremental,
 	keyDiagram,
 	keyCost,

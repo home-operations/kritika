@@ -319,6 +319,31 @@ type earlyEnd struct {
 	// until begin builds it, when a superseded head is the only end.
 	client      forge.Client
 	owner, repo string
+	// locked says that the end is made under the pull request's publication
+	// lock (see setEndStatus).
+	locked bool
+}
+
+// setEndStatus sets the commit status, state and desc, that e reports on its
+// head. A status that passes is decided under the publication lock, which a
+// commit of fixes is recorded under too, from the fixes as they stand
+// (heldForFixes). One that cannot pass needs neither.
+func (w *Review) setEndStatus(ctx context.Context, e earlyEnd, state forge.StatusState, desc string) error {
+	write := func(ctx context.Context) error {
+		held := false
+		if state == forge.StatusSuccess {
+			var err error
+			if held, err = w.headHeld(ctx, e.args.AccountID, e.pr.repositoryID, e.args.HeadSHA); err != nil {
+				return err
+			}
+		}
+		state, desc := heldForFixes(held, state, desc)
+		return e.client.SetStatus(ctx, e.owner, e.repo, e.args.HeadSHA, state, desc)
+	}
+	if state != forge.StatusSuccess || e.locked {
+		return write(ctx)
+	}
+	return lockedWrite(ctx, w.Store.WithPublicationLock, e.pr.id, write)
 }
 
 // end records a review that never ran as status, for reason, counts it, and
@@ -347,7 +372,7 @@ func (w *Review) end(ctx context.Context, e earlyEnd, status store.ReviewStatus,
 	if state == "" || e.client == nil {
 		return nil
 	}
-	if err := e.client.SetStatus(ctx, e.owner, e.repo, e.args.HeadSHA, state, desc); err != nil {
+	if err := w.setEndStatus(ctx, e, state, desc); err != nil {
 		e.logger.Warn("commit status not set", "error", err)
 	}
 	if status == store.ReviewFailed {
@@ -418,10 +443,19 @@ func (w *Review) skipUnchangedBot(
 		return patch, true, err
 	}
 	if settings.Review.Approve {
-		scope := judgeApproval(ctx, w.Store, e.args.AccountID, e.pr.id, e.args.Trigger, settings.Review, e.logger)
 		// botPatch found the patch unchanged, so it read the diff.
 		diff, _ := forgeDiff()
-		carryApproval(ctx, e.logger, scope, e.client, e.pr, settings, e.carried, e.open, changedOwn(settings, diffPaths(diff)))
+		own := changedOwn(settings, diffPaths(diff))
+		if err := lockedWrite(ctx, w.Store.WithPublicationLock, e.pr.id, func(ctx context.Context) error {
+			if current, err := w.carriedHead(ctx, e.args.AccountID, e.pr); err != nil || !current {
+				return err
+			}
+			scope := judgeApproval(ctx, w.Store, e.args.AccountID, e.pr.id, e.args.Trigger, settings.Review, e.logger)
+			carryApproval(ctx, e.logger, scope, e.client, e.pr, settings, e.carried, e.open, own)
+			return nil
+		}); err != nil {
+			e.logger.Warn("approval left as it stands", "error", err)
+		}
 	}
 	return patch, true, nil
 }

@@ -123,6 +123,9 @@ These reviews do not approve:
 - a review of a head that the pull request moved on from while the review
   ran
 - a review of a change to a file that configures kritika
+- a review of a pull request that kritika committed suggested fixes to,
+  unless `review.approve.applied` allows it and a confidence score passes
+  ([applied fixes](/repository-config/#applied-fixes))
 
 The files that configure kritika are these:
 
@@ -201,7 +204,7 @@ the rest.
   read `pr.lines`. Only trigger conditions and a `review.agents` entry's
   `when` can.
 - A `gate` block must list at least one condition. An `approve` block must
-  set `when`, `findings` or `risk`, and none of them can be empty. `true` gates or approves every pull
+  set `when`, `findings`, `risk` or `applied`, and none of them can be empty. `true` gates or approves every pull
   request the review allows, and `false` none.
 - The gate's conditions, like `confidence.when`, are judged as the review
   starts.
@@ -347,3 +350,4 @@ depends on more of it. These trigger a fresh rating:
 | `confidence.floors`       | none                               | globs by risk level: a change touching a matching path is rated at least that level, whatever the scorer says ([risk](#risk))                                                                                        | adds floors. The higher level holds        |
 | `review.approve.findings` | `p2`                               | the most severe finding that a review can leave open and still be approved: `p2` or `none` ([approvals](#approvals))                                                                                                 | can only lower it. A higher one is dropped |
 | `review.approve.risk`     | `low`                              | the highest [risk](#risk) that a change can be rated and still be approved ([approvals](#approvals))                                                                                                                 | can only lower it. A higher one is dropped |
+| `review.approve.applied`  | off                                | `true` approves a pull request that kritika committed suggested fixes to, where a confidence score passes as well ([applied fixes](/repository-config/#applied-fixes))                                               | can only turn it off                       |

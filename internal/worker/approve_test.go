@@ -10,6 +10,7 @@ import (
 	"github.com/home-operations/kritika/internal/configfile"
 	"github.com/home-operations/kritika/internal/forge"
 	"github.com/home-operations/kritika/internal/review"
+	"github.com/home-operations/kritika/internal/store"
 )
 
 // approvalForge records the approval calls a publish makes.
@@ -53,6 +54,10 @@ func TestApprove(t *testing.T) {
 		moved               bool
 		unfinished          int
 		own                 []string
+		// onto are heads kritika committed fixes onto, applied the commits
+		// of fixes it made, and approveApplied is review.approve's applied.
+		onto, applied       []string
+		approveApplied      bool
 		err, reviewsErr     error
 		approved, dismissed string
 		outcome             review.Approval
@@ -109,6 +114,23 @@ func TestApprove(t *testing.T) {
 			outcome:   review.Approval{Reason: "this repository's confidence.when leaves it unscored"}},
 		{name: "a split review with an unfinished part withdraws", unfinished: 1,
 			dismissed: withdraws + "parts of the change went unreviewed at abcdef1.", outcome: review.Approval{Reason: "parts of the change went unreviewed"}},
+		{name: "fixes kritika committed withdraw", applied: []string{"c0ffee"},
+			dismissed: withdraws + "kritika committed suggested fixes to this pull request at abcdef1.",
+			outcome:   review.Approval{Reason: "kritika committed suggested fixes to this pull request"}},
+		{name: "fixes kritika committed withdraw without a score, even where applied allows them", applied: []string{"c0ffee"},
+			approveApplied: true,
+			dismissed:      withdraws + "kritika committed suggested fixes to this pull request, and approving it takes a confidence score at abcdef1.",
+			outcome:        review.Approval{Reason: "kritika committed suggested fixes to this pull request, and approving it takes a confidence score"}},
+		{name: "a head that kritika committed fixes onto is not approved, as one that moved", onto: []string{"abcdef1234"},
+			applied:        []string{"c0ffee"},
+			approveApplied: true, want: scored, confidence: &review.Confidence{Score: 5, Threshold: 4, Risk: review.RiskLow},
+			outcome: review.Approval{Reason: "the head moved during the review"}},
+		{name: "kritika's own commit of fixes approves with a passing score where applied allows it", onto: []string{"parent"},
+			applied: []string{"abcdef1234"}, approveApplied: true, want: scored, confidence: &review.Confidence{Score: 5, Threshold: 4, Risk: review.RiskLow},
+			approved: approves, outcome: review.Approval{Approved: true}},
+		{name: "fixes kritika committed approve with a passing score where applied allows them", applied: []string{"c0ffee"},
+			approveApplied: true, want: scored, confidence: &review.Confidence{Score: 5, Threshold: 4, Risk: review.RiskLow},
+			approved: approves, outcome: review.Approval{Approved: true}},
 		{name: "a change to kritika's files withdraws", own: []string{".kritika.yaml"},
 			dismissed: withdraws + "it changes files that configure kritika (.kritika.yaml) at abcdef1.",
 			outcome:   review.Approval{Reason: "it changes files that configure kritika (.kritika.yaml)"}},
@@ -121,8 +143,12 @@ func TestApprove(t *testing.T) {
 			t.Parallel()
 			f := &approvalForge{err: tt.err, requested: tt.requested, reviewsErr: tt.reviewsErr}
 			p := &publishPhase{
-				client: f, pr: &pullRequest{repository: "o/r", number: 7, headSHA: "abcdef1234"}, logger: slog.New(slog.DiscardHandler),
-				settings:   configfile.Settings{Review: configfile.Review{ApproveFindings: tt.findings, ApproveRisk: review.RiskMedium}, Confidence: tt.want},
+				client: f, pr: &pullRequest{repository: "o/r", number: 7, headSHA: "abcdef1234", applied: store.AppliedFixes{Onto: tt.onto, Commits: tt.applied}},
+				logger: slog.New(slog.DiscardHandler),
+				settings: configfile.Settings{
+					Review:     configfile.Review{ApproveFindings: tt.findings, ApproveRisk: review.RiskMedium, ApproveApplied: tt.approveApplied},
+					Confidence: tt.want,
+				},
 				confidence: tt.confidence,
 				unscored:   tt.unscored, unfinished: tt.unfinished,
 				ownChanged: tt.own,

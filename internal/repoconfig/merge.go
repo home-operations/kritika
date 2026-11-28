@@ -96,6 +96,9 @@ func Merge(doc []byte, op configfile.Settings) (Merged, error) {
 		m.Review.InlineComments = *f.Comments.Inline
 	}
 	m.approve(f.Review.Approve, op.Review)
+	if f.Review.Apply != nil {
+		m.Review.Apply = *f.Review.Apply
+	}
 	if f.Review.Diagram != nil {
 		m.Review.Diagram = *f.Review.Diagram
 	}
@@ -151,16 +154,18 @@ func (m *Merged) approve(a *configfile.Approve, admin configfile.Review) {
 	if a == nil {
 		return
 	}
-	if kept := m.approveCeilings(*a, admin); kept || len(a.When) > 0 || a.Findings == "" && a.Risk == "" {
+	block := len(a.When) > 0 || a.Findings != "" || a.Risk != "" || a.Applied != nil
+	if kept := m.approveCeilings(*a, admin); !block || kept || len(a.When) > 0 {
 		m.Review.Approve = a.On
 	}
 	m.Review.ApproveWhenInRepo = a.When
 }
 
 // approveCeilings takes the findings and the risk of the file's approve
-// block where each is no higher than the admin's, so the file cannot approve
-// what the admin's setting withholds approval for. An admin's findings other
-// than none is p2. kept says that it took one of them.
+// block where each is no higher than the admin's, and its applied where it
+// turns the admin's off or keeps it, so the file cannot approve what the
+// admin's setting withholds approval for. An admin's findings other than none
+// is p2. kept says that it took one of them.
 func (m *Merged) approveCeilings(a configfile.Approve, admin configfile.Review) (kept bool) {
 	switch f := a.Findings; {
 	case f == "":
@@ -177,6 +182,13 @@ func (m *Merged) approveCeilings(a configfile.Approve, admin configfile.Review) 
 		m.Review.ApproveRisk, kept = risk, true
 	default:
 		m.drop("review.approve.risk", strconv.Quote(string(risk)), string(admin.ApproveRisk)+" or lower")
+	}
+	switch {
+	case a.Applied == nil:
+	case !*a.Applied || admin.ApproveApplied:
+		m.Review.ApproveApplied, kept = *a.Applied, true
+	default:
+		m.drop("review.approve.applied", "true", "false, since the admin's is")
 	}
 	return kept
 }

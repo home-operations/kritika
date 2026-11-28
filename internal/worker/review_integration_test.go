@@ -204,6 +204,18 @@ func (l *localForge) FileAt(_ context.Context, _, _, ref, path string) ([]byte, 
 	return []byte(content), err
 }
 
+func (l *localForge) CommitFiles(context.Context, string, string, string, string, string, []forge.FileChange) (string, error) {
+	return "", forge.ErrUnsupported
+}
+
+func (l *localForge) Commit(context.Context, string, string, string) (forge.CommitInfo, error) {
+	return forge.CommitInfo{}, forge.ErrUnsupported
+}
+
+func (l *localForge) OpenPullRequestsFrom(context.Context, string, string, string) ([]int, error) {
+	return nil, forge.ErrUnsupported
+}
+
 func (l *localForge) CloneURL(string, string) string { return l.dir }
 func (l *localForge) Issue(_ context.Context, _, _ string, number int) (forge.Issue, error) {
 	return forge.Issue{}, fmt.Errorf("issue %d: %w", number, forge.ErrNotFound)

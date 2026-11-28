@@ -19,16 +19,136 @@ type ReviewPullRequest struct {
 	AuthorIsBot                     bool
 	State                           string
 	Merged                          bool
+	// HeadRef is the branch the pull request is from, and Fork says that
+	// the branch is in another repository.
+	HeadRef string
+	Fork    bool
+	// Applied is what kritika's suggested fixes did to it.
+	Applied AppliedFixes
+}
+
+// AppliedFixes is what kritika's suggested fixes did to a pull request: Onto
+// are the heads that it committed fixes onto, each recorded before it
+// commits, and Commits the commits that it made. Landed are the heads among
+// Onto whose commit it confirmed, and Released those whose status hold was
+// released, with no commit confirmed.
+type AppliedFixes struct {
+	Onto, Commits, Landed, Released []string
+}
+
+// appliedColumns are AppliedFixes' columns, in its fields' order.
+const appliedColumns = `applied_onto, applied_commits, applied_landed, applied_released`
+
+// scanTargets are a's fields, for appliedColumns.
+func (a *AppliedFixes) scanTargets() []any { return []any{&a.Onto, &a.Commits, &a.Landed, &a.Released} }
+
+// Any reports whether kritika committed fixes to the pull request, or may
+// have.
+func (a AppliedFixes) Any() bool { return len(a.Onto) > 0 || len(a.Commits) > 0 }
+
+// RecordAppliedOnto records sha among the heads of pull request prID that
+// kritika commits fixes onto, and holds its status again where a hold on it
+// was released.
+func RecordAppliedOnto(ctx context.Context, tx pgx.Tx, prID, sha string) error {
+	if _, err := tx.Exec(ctx, `UPDATE pull_requests SET applied_released = array_remove(applied_released, $2),
+		applied_onto = CASE WHEN $2 = ANY(applied_onto) THEN applied_onto ELSE array_append(applied_onto, $2) END
+		WHERE id = $1`, prID, sha); err != nil {
+		return fmt.Errorf("store: record applied head: %w", err)
+	}
+	return nil
+}
+
+// UnrecordAppliedOnto takes sha back from the heads of pull request prID
+// that kritika commits fixes onto.
+func UnrecordAppliedOnto(ctx context.Context, tx pgx.Tx, prID, sha string) error {
+	if _, err := tx.Exec(ctx, `UPDATE pull_requests SET applied_onto = array_remove(applied_onto, $2) WHERE id = $1`,
+		prID, sha); err != nil {
+		return fmt.Errorf("store: unrecord applied head: %w", err)
+	}
+	return nil
+}
+
+// RecordAppliedCommit records sha among the commits of fixes that kritika
+// made on pull request prID, and parent, the head it made it onto, as one
+// whose commit it confirmed, which holds parent's status again where a hold
+// on it was released.
+func RecordAppliedCommit(ctx context.Context, tx pgx.Tx, prID, parent, sha string) error {
+	if _, err := tx.Exec(ctx, `UPDATE pull_requests SET
+		applied_commits = CASE WHEN $3 = ANY(applied_commits) THEN applied_commits ELSE array_append(applied_commits, $3) END,
+		applied_landed = CASE WHEN $2 = ANY(applied_landed) THEN applied_landed ELSE array_append(applied_landed, $2) END,
+		applied_released = array_remove(applied_released, $2)
+		WHERE id = $1`, prID, parent, sha); err != nil {
+		return fmt.Errorf("store: record applied commit: %w", err)
+	}
+	return nil
+}
+
+// ApplyState is a pull request as it stands before kritika commits fixes to
+// its branch: its head, whether it is open, and what kritika's fixes did to
+// it.
+type ApplyState struct {
+	Head    string
+	Open    bool
+	Applied AppliedFixes
+}
+
+// ReadApplyState returns pull request prID's ApplyState.
+func ReadApplyState(ctx context.Context, tx pgx.Tx, prID string) (ApplyState, error) {
+	var a ApplyState
+	err := tx.QueryRow(ctx, `SELECT head_sha, state = 'open', `+appliedColumns+` FROM pull_requests WHERE id = $1`, prID).
+		Scan(append([]any{&a.Head, &a.Open}, a.Applied.scanTargets()...)...)
+	if err != nil {
+		return a, fmt.Errorf("store: read the pull request for its fixes: %w", err)
+	}
+	return a, nil
+}
+
+// ReleaseAppliedOnto releases the status hold on sha, a head of pull
+// request prID that kritika committed fixes onto, or tried to. sha stays
+// among the heads, so the pull request is still not approved.
+func ReleaseAppliedOnto(ctx context.Context, tx pgx.Tx, prID, sha string) error {
+	if _, err := tx.Exec(ctx, `UPDATE pull_requests SET applied_released = array_append(applied_released, $2)
+		WHERE id = $1 AND $2 = ANY(applied_onto) AND NOT $2 = ANY(applied_released)`, prID, sha); err != nil {
+		return fmt.Errorf("store: release applied head: %w", err)
+	}
+	return nil
+}
+
+// HeadHeld reports whether kritika committed fixes onto commit sha of
+// repository repositoryID, or tried to, for any of its pull requests, with
+// the hold not released or the commit confirmed. A commit status belongs to
+// the repository and the commit, not to a pull request, so none of
+// kritika's passes sha then.
+func HeadHeld(ctx context.Context, tx pgx.Tx, repositoryID, sha string) (bool, error) {
+	var held bool
+	if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM pull_requests
+		WHERE repository_id = $1 AND $2 = ANY(applied_onto) AND (NOT $2 = ANY(applied_released) OR $2 = ANY(applied_landed)))`,
+		repositoryID, sha).Scan(&held); err != nil {
+		return false, fmt.Errorf("store: read whether fixes hold the head: %w", err)
+	}
+	return held, nil
+}
+
+// ReadAppliedFixes returns what kritika's suggested fixes did to pull
+// request prID.
+func ReadAppliedFixes(ctx context.Context, tx pgx.Tx, prID string) (AppliedFixes, error) {
+	var a AppliedFixes
+	if err := tx.QueryRow(ctx, `SELECT `+appliedColumns+` FROM pull_requests WHERE id = $1`, prID).
+		Scan(a.scanTargets()...); err != nil {
+		return a, fmt.Errorf("store: read applied fixes: %w", err)
+	}
+	return a, nil
 }
 
 func FindReviewPullRequest(ctx context.Context, tx pgx.Tx, repositoryID string, number int) (ReviewPullRequest, error) {
 	var pr ReviewPullRequest
+	targets := append([]any{&pr.ID, &pr.RepositoryID, &pr.Repository, &pr.Number, &pr.HeadSHA, &pr.BaseRef, &pr.Title, &pr.Author,
+		&pr.AuthorIsBot, &pr.State, &pr.Merged, &pr.HeadRef, &pr.Fork}, pr.Applied.scanTargets()...)
 	err := tx.QueryRow(ctx, `SELECT p.id, p.repository_id, r.name, p.number, p.head_sha, p.base_ref, p.title, p.author,
-		p.author_is_bot, p.state, p.merged
+		p.author_is_bot, p.state, p.merged, p.head_ref, p.fork, `+appliedColumns+`
 		FROM pull_requests p JOIN repositories r ON r.id = p.repository_id
 		WHERE p.repository_id = $1 AND p.number = $2`, repositoryID, number).
-		Scan(&pr.ID, &pr.RepositoryID, &pr.Repository, &pr.Number, &pr.HeadSHA, &pr.BaseRef, &pr.Title, &pr.Author,
-			&pr.AuthorIsBot, &pr.State, &pr.Merged)
+		Scan(targets...)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return pr, ErrNotFound
 	}

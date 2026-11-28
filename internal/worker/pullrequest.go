@@ -26,6 +26,12 @@ type pullRequest struct {
 	authorIsBot      bool
 	// closed is why it takes no more reviews, "" while it is open.
 	closed string
+	// headRef is the branch it is from, and fork says that the branch is
+	// in another repository.
+	headRef string
+	fork    bool
+	// applied is what kritika's suggested fixes did to it.
+	applied store.AppliedFixes
 }
 
 // dedupesBotPatch says whether an unchanged patch from a bot author skips
@@ -58,7 +64,8 @@ func loadPullRequest(ctx context.Context, st *store.Store, accountID, repository
 	}
 	return &pullRequest{id: row.ID, repositoryID: row.RepositoryID, repository: row.Repository, number: row.Number,
 		headSHA: row.HeadSHA, baseRef: row.BaseRef, title: row.Title, author: row.Author,
-		authorIsBot: row.AuthorIsBot, closed: closedReason(row)}, nil
+		authorIsBot: row.AuthorIsBot, closed: closedReason(row), headRef: row.HeadRef, fork: row.Fork,
+		applied: row.Applied}, nil
 }
 
 // closedReason is why the pull request row takes no more reviews, "" while
@@ -141,6 +148,7 @@ func (w *Review) skipClosed(
 		if err := w.closedUnderJob(ctx, &e, jobID, client, file, account); err != nil {
 			return err
 		}
+		e.locked = true
 		return w.end(ctx, e, store.ReviewSkipped, e.pr.closed)
 	})
 }

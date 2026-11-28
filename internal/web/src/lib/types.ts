@@ -394,6 +394,10 @@ export interface ReviewBlock {
   // be rated.
   approveFindings: 'p2' | 'none';
   approveRisk: Risk;
+  // approveApplied approves a pull request kritika committed fixes to, and
+  // apply commits the review's exact suggestions.
+  approveApplied: boolean;
+  apply: boolean;
   diagram: boolean;
   cost: boolean;
   context: ContextFile[];

@@ -62,8 +62,11 @@ type Review struct {
 	Fallback configfile.ModelRef    `yaml:"fallback,omitempty"`
 	Effort   *model.Effort          `yaml:"effort,omitempty"`
 	Fixes    *bool                  `yaml:"fixes,omitempty"`
-	// Approve's findings and risk can only lower the admin's, so a file
-	// cannot approve what the admin's setting withholds approval for.
+	// Apply replaces the admin's.
+	Apply *bool `yaml:"apply,omitempty"`
+	// Approve's findings and risk can only lower the admin's, and its
+	// applied can only turn the admin's off, so a file cannot approve what
+	// the admin's setting withholds approval for.
 	Approve *configfile.Approve `yaml:"approve,omitempty"`
 	Diagram *bool               `yaml:"diagram,omitempty"`
 	// Agents add agents of the repository's own. Its own that replace the

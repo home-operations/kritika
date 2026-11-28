@@ -53,7 +53,7 @@ func TestInlineAndStatusWaitForStatus(t *testing.T) {
 		ctx, cancel := context.WithCancel(t.Context())
 		done := make(chan struct{})
 		go func() {
-			_, _ = p.postInlineAndStatus(ctx, nil, 0)
+			_, _ = p.postInlineAndStatus(ctx, nil, 0, false)
 			close(done)
 		}()
 		<-f.status
@@ -84,7 +84,7 @@ func TestInlineAndStatusOverlap(t *testing.T) {
 			p := &publishPhase{w: &publicationWorker{}, pr: &pullRequest{repository: "owner/repo"}, client: f, logger: slog.Default()}
 			ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 			defer cancel()
-			ids, err := p.postInlineAndStatus(ctx, nil, 0)
+			ids, err := p.postInlineAndStatus(ctx, nil, 0, false)
 			if !slices.Equal(ids, []int64{123}) || !errors.Is(err, tt.inlineErr) {
 				t.Fatalf("delivery = %v, %v; want inline IDs and error %v", ids, err, tt.inlineErr)
 			}

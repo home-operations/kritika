@@ -11,6 +11,7 @@ import (
 	"github.com/home-operations/kritika/internal/forge"
 	"github.com/home-operations/kritika/internal/jobs"
 	"github.com/home-operations/kritika/internal/review"
+	"github.com/home-operations/kritika/internal/store"
 	"github.com/home-operations/kritika/internal/tuning"
 )
 
@@ -120,8 +121,14 @@ func TestCarryApproval(t *testing.T) {
 		carried             *review.Confidence
 		open                review.Counts
 		own                 []string
+		applied             []string
 		approved, dismissed string
 	}{
+		{name: "nothing carried withdraws from a pull request kritika committed fixes to", settings: unscored(review.SeverityP2),
+			applied: []string{"c0ffee"}, dismissed: "o/r#7: kritika: kritika committed suggested fixes to this pull request at abcdef1."},
+		{name: "nothing carried withdraws from it where applied allows it, for want of a score", applied: []string{"c0ffee"},
+			settings:  configfile.Settings{Review: configfile.Review{Approve: true, ApproveFindings: review.SeverityP2, ApproveApplied: true}},
+			dismissed: "o/r#7: kritika: kritika committed suggested fixes to this pull request, and approving it takes a confidence score at abcdef1."},
 		{name: "nothing carried", settings: settings(true, 4)},
 		{name: "a passing score approves beside open P2s under p2", settings: settings(true, 4), carried: carried(4),
 			open: review.Counts{P2: 2}, approved: "o/r#7@abcdef1234"},
@@ -152,7 +159,7 @@ func TestCarryApproval(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			f := &approvalForge{}
 			carryApproval(t.Context(), slog.New(slog.DiscardHandler), approvalInScope, f,
-				&pullRequest{repository: "o/r", number: 7, headSHA: "abcdef1234"}, tt.settings, tt.carried, tt.open, tt.own)
+				&pullRequest{repository: "o/r", number: 7, headSHA: "abcdef1234", applied: store.AppliedFixes{Commits: tt.applied}}, tt.settings, tt.carried, tt.open, tt.own)
 			if f.approved != tt.approved || f.dismissed != tt.dismissed {
 				t.Fatalf("approved %q dismissed %q, want %q and %q", f.approved, f.dismissed, tt.approved, tt.dismissed)
 			}

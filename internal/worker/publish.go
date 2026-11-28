@@ -83,8 +83,14 @@ type publishPhase struct {
 	// incomplete for the commit status and approves nothing.
 	unfinished int
 	// ownChanged are the paths of the change that steer kritika's reviews
-	// (see changedOwn): the review then approves nothing.
-	ownChanged []string
+	// (see changedOwn): the review then approves nothing. ownPaths are all
+	// the paths that do (see ownPaths), to which no fix is applied.
+	ownChanged, ownPaths []string
+	// subject is the head commit's subject, and subjectErr why the forge
+	// did not say it, once subjectRead (see rawHeadSubject).
+	subject     string
+	subjectErr  error
+	subjectRead bool
 	// resolved are the last review's findings this review
 	// listed as no longer holding, which the summary lists and whose
 	// threads it resolves.
@@ -338,7 +344,7 @@ func (p *publishPhase) incomplete(ctx context.Context, reason, modelName string)
 		body, _ := review.RenderSummary(ctx, review.Templates{}, review.RenderData{
 			Number: p.pr.number, HeadSHA: p.pr.headSHA, HeadURL: p.client.CommitURL(owner, repo, p.pr.headSHA), Model: modelName,
 			Effort: string(p.settings.Models.Effort), Route: review.FooterText(p.settings.Models.Route),
-			HeadSubject: p.headSubject(ctx, owner, repo), Reviews: p.reviews(ctx), Cost: p.cost(ctx),
+			HeadSubject: p.headSubject(ctx), Reviews: p.reviews(ctx), Cost: p.cost(ctx),
 			Incomplete: reason, Notes: slices.Concat(p.repoNotes, p.agent.CommandErrors), WebURL: web, BadgeURL: badge, PullURL: pull,
 		})
 		commentID, err := p.upsertSticky(ctx, body)
@@ -490,7 +496,7 @@ func (p *publishPhase) writeBack(
 	data := review.RenderData{
 		Number: p.pr.number, HeadSHA: p.pr.headSHA, HeadURL: p.client.CommitURL(owner, repo, p.pr.headSHA), Model: modelName,
 		Effort: string(p.settings.Models.Effort), Route: review.FooterText(p.settings.Models.Route), Focus: review.FooterText(p.focus),
-		HeadSubject: p.headSubject(ctx, owner, repo), Reviews: p.reviews(ctx), Cost: p.cost(ctx),
+		HeadSubject: p.headSubject(ctx), Reviews: p.reviews(ctx), Cost: p.cost(ctx),
 		AuthorIsBot: p.pr.authorIsBot, Result: res, Counts: counts, Notes: notes, Unanchored: unanchored, HeldBack: p.heldBack,
 		Agents:      p.reviewers,
 		Incremental: p.scope == review.ScopeIncremental, PriorHeadSHA: p.prior.headSHA, Sources: sources, Skills: skills, Commands: commands,
@@ -499,6 +505,12 @@ func (p *publishPhase) writeBack(
 	if p.prior.id != "" {
 		data.PriorHeadURL = p.client.CommitURL(owner, repo, p.prior.headSHA)
 		data.Prior = p.priorFindings(p.threadStates(ctx, resolvedThreads(p.resolved)))
+	}
+	// The fixes are committed before the commit status is set, so that a
+	// status that passes never lets the head merge without them.
+	applied, fixed := p.applyFixes(ctx, res.Findings)
+	if fixed != "" {
+		data.Notes = append(data.Notes, fixed)
 	}
 	body, renderNotes := review.RenderSummary(ctx, p.templates, data)
 	for _, n := range renderNotes {
@@ -510,7 +522,13 @@ func (p *publishPhase) writeBack(
 		return 0, nil, err
 	}
 
-	ids, err := p.postInlineAndStatus(ctx, inline, counts.Total())
+	// Under the lock, the fixes as they stand decide whether the status can
+	// pass (heldForFixes).
+	held, err := p.w.headHeld(ctx, p.account.ID(), p.pr.repositoryID, p.pr.headSHA)
+	if err != nil {
+		return 0, nil, fmt.Errorf("worker: read the fixes on the head: %w", err)
+	}
+	ids, err := p.postInlineAndStatus(ctx, inline, counts.Total(), held)
 	switch {
 	case ids == nil:
 		p.logger.Warn("inline review not posted", "error", err)
@@ -527,12 +545,7 @@ func (p *publishPhase) writeBack(
 			linked = true
 		}
 	}
-	// A merged or closed pull request's head merges no more, so it is
-	// neither approved nor its approval withdrawn.
-	if p.settings.Review.Approve && p.pr.closed == "" {
-		scope := judgeApproval(ctx, p.w.Store, p.account.ID(), p.pr.id, p.trigger, p.settings.Review, p.logger)
-		data.Approval = p.approve(ctx, counts, p.headCurrent(ctx), scope)
-	}
+	data.Approval = p.approveAfterFixes(ctx, applied, fixed, counts)
 	if linked || data.Approval != nil {
 		// The threads and the approval exist only now, so the summary is
 		// written a second time with the links and the verdict. Losing them
@@ -736,17 +749,6 @@ func (p *publishPhase) persist(
 			CommentID: commentID, Confidence: p.confidence, Partial: p.unfinished > 0,
 		})
 	})
-}
-
-// headSubject is the head commit's subject line for the sticky comment's
-// footer, cut and escaped for Markdown, "" when the forge did not say: the
-// comment then names the commit by its hash.
-func (p *publishPhase) headSubject(ctx context.Context, owner, repo string) string {
-	subject, err := p.client.CommitSubject(ctx, owner, repo, p.pr.headSHA)
-	if err != nil {
-		p.logger.Warn("head commit subject not read", "error", err)
-	}
-	return review.FooterSubject(subject)
 }
 
 // reviews is how many reviews of the pull request this one makes. The count

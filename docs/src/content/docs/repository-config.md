@@ -36,25 +36,26 @@ For custom tools, see [repository tools](#repository-tools).
 Use only the configuration keys that you need. This table shows how each
 key interacts with the admin's policy. Detailed examples follow the table.
 
-| Key                                                          | What it sets                                                                                 | Against the admin's value                                                                                    |
-| ------------------------------------------------------------ | -------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
-| `enabled`                                                    | `false` stops reviews, follow-ups (answers to questions in comments) and indexing            | can only turn the repository off                                                                             |
-| [`review.model`, `review.fallback`](#models)                 | the models the review and follow-ups run on                                                  | replaces                                                                                                     |
-| [`review.effort`](#models)                                   | how hard they reason                                                                         | replaces                                                                                                     |
-| `review.fixes`                                               | `true` requires a suggested fix on every finding                                             | can only turn it on                                                                                          |
-| [`review.approve`](#approvals)                               | `true` approves a pull request the review allows. A block sets `findings`, `risk` and `when` | replaces, `findings` and `risk` can only be lowered, and `when` holds beside the admin's                     |
-| [`review.diagram`](#flow-diagrams)                           | `true` draws the change's flow in the summary                                                | replaces, either way                                                                                         |
-| [`confidence.*`](#confidence)                                | the score that judges a review, and the models that give it                                  | replaces, `floors` adds, and `when` holds beside the admin's                                                 |
-| [`trigger.include`, `trigger.exclude`](#trigger-conditions)  | which pull requests are reviewed                                                             | judged beside the admin's lists                                                                              |
-| `comments.inline`                                            | `false` posts the summary alone, without inline comments                                     | replaces                                                                                                     |
-| [`comments.summary`, `comments.finding`](#comment-templates) | templates for the summary and inline comments                                                | replaces                                                                                                     |
-| [`ignore`](#ignored-paths)                                   | paths the review and the index leave out                                                     | added                                                                                                        |
-| [`rules`](#rules)                                            | checks the review makes                                                                      | added after, and one under an admin's id is dropped                                                          |
-| [`context`](#context)                                        | files that explain the code                                                                  | added after                                                                                                  |
-| [`skills`](#skills)                                          | where the repository's Agent Skills live, and when each is offered                           | `paths` replaces, and `scope` adds up                                                                        |
-| [`tools`](#repository-tools)                                 | the tools the reviews can run, beside the image's commands                                   | added, and one providing an image command replaces it                                                        |
-| [`linear.teams`](#linear-issues)                             | the Linear teams whose linked issues the review reads                                        | no admin value: the account's Linear key limits what Linear gives                                            |
-| [`review.agents`](#agents)                                   | agents that review beside the default pass (kritika's own instructions), or replace it       | specialists added, and one under an admin's name takes only rules and skills. The others replace the admin's |
+| Key                                                          | What it sets                                                                                            | Against the admin's value                                                                                                  |
+| ------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| `enabled`                                                    | `false` stops reviews, follow-ups (answers to questions in comments) and indexing                       | can only turn the repository off                                                                                           |
+| [`review.model`, `review.fallback`](#models)                 | the models the review and follow-ups run on                                                             | replaces                                                                                                                   |
+| [`review.effort`](#models)                                   | how hard they reason                                                                                    | replaces                                                                                                                   |
+| `review.fixes`                                               | `true` requires a suggested fix on every finding                                                        | can only turn it on                                                                                                        |
+| [`review.approve`](#approvals)                               | `true` approves a pull request the review allows. A block sets `findings`, `risk`, `applied` and `when` | replaces, `findings` and `risk` can only be lowered, `applied` can only be turned off, and `when` holds beside the admin's |
+| [`review.apply`](#applied-fixes)                             | `true` commits the review's exact suggestions to the pull request                                       | replaces, either way                                                                                                       |
+| [`review.diagram`](#flow-diagrams)                           | `true` draws the change's flow in the summary                                                           | replaces, either way                                                                                                       |
+| [`confidence.*`](#confidence)                                | the score that judges a review, and the models that give it                                             | replaces, `floors` adds, and `when` holds beside the admin's                                                               |
+| [`trigger.include`, `trigger.exclude`](#trigger-conditions)  | which pull requests are reviewed                                                                        | judged beside the admin's lists                                                                                            |
+| `comments.inline`                                            | `false` posts the summary alone, without inline comments                                                | replaces                                                                                                                   |
+| [`comments.summary`, `comments.finding`](#comment-templates) | templates for the summary and inline comments                                                           | replaces                                                                                                                   |
+| [`ignore`](#ignored-paths)                                   | paths the review and the index leave out                                                                | added                                                                                                                      |
+| [`rules`](#rules)                                            | checks the review makes                                                                                 | added after, and one under an admin's id is dropped                                                                        |
+| [`context`](#context)                                        | files that explain the code                                                                             | added after                                                                                                                |
+| [`skills`](#skills)                                          | where the repository's Agent Skills live, and when each is offered                                      | `paths` replaces, and `scope` adds up                                                                                      |
+| [`tools`](#repository-tools)                                 | the tools the reviews can run, beside the image's commands                                              | added, and one providing an image command replaces it                                                                      |
+| [`linear.teams`](#linear-issues)                             | the Linear teams whose linked issues the review reads                                                   | no admin value: the account's Linear key limits what Linear gives                                                          |
+| [`review.agents`](#agents)                                   | agents that review beside the default pass (kritika's own instructions), or replace it                  | specialists added, and one under an admin's name takes only rules and skills. The others replace the admin's               |
 
 kritika drops a value that the file cannot take, such as a model of an
 undeclared provider. The admin's value applies for that field. A note in
@@ -124,6 +125,61 @@ approve what the admin's conditions keep out.
 kritika never approves a pull request that changes `.kritika.yaml` or
 another [file that configures kritika](/confidence/#approvals). No
 condition changes this.
+
+### Applied fixes
+
+With `review.apply: true`, kritika commits the review's exact suggestions to
+the pull request's branch. These are the suggestions that an inline comment
+offers as a one-click change. kritika makes one commit on the head that it
+reviewed:
+
+```yaml
+review:
+  apply: true
+```
+
+kritika applies no suggestion in these cases:
+
+- The pull request is from a fork.
+- The suggestion is for a file that configures kritika.
+- The finding was carried over from an earlier review.
+- The head is kritika's own commit of suggested fixes, so kritika never fixes
+  its own fixes.
+- The branch moved while the review ran.
+
+Where two suggestions overlap, the first applies. GitHub signs the commit
+where it supports signing. The commit message ends with a `Signed-off-by`
+line of the bot, for a repository that checks for one. If the forge refuses
+the commit, the suggestions stay comments and the summary says why. If
+kritika cannot tell whether its commit landed, it counts the commit as made.
+kritika never gives a passing status to a head that it committed fixes onto,
+or tried to: the status stays pending, so that head cannot merge without the
+fixes. To release the hold, ask for a review of that head again. If the branch
+still points at the head and kritika confirmed no commit of fixes onto it,
+the hold ends. kritika still does not approve the pull request unless
+`review.approve.applied` allows it. A head whose commit kritika confirmed
+stays held, even after a reset of the branch to it. Only
+GitHub applies fixes. The GitHub App needs Contents write access
+([setup](/setup/)). The commit starts a review of its own, which counts
+toward `trigger.limit`.
+
+Before kritika commits, it dismisses its own approval. If the commit does
+not land, the same review can approve the pull request again. kritika does
+not approve a pull request that it committed to, even after later pushes.
+The exception is the instance configuration below, with
+`review.approve.applied: true` and a confidence score that passes as well:
+
+```yaml
+review:
+  apply: true
+  approve:
+    applied: true
+confidence:
+  model: openrouter/other-vendor/model
+```
+
+With auto-merge, this lets such a pull request merge with no human reviewing
+the fixes. A `.kritika.yaml` can turn `applied` off, but not on.
 
 ### Flow diagrams
 

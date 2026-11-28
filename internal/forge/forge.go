@@ -146,6 +146,24 @@ func (p Permission) Valid() bool {
 	return false
 }
 
+// CommitInfo is what a commit says of itself: its subject, its parents, and
+// the login of the account that authored it, "" where the forge knows none.
+type CommitInfo struct {
+	Subject string
+	Parents []string
+	Author  string
+}
+
+// FileChange is the whole new content of the file at Path.
+type FileChange struct {
+	Path    string
+	Content []byte
+}
+
+// ErrCommitRefused is a commit known not to have been made: the forge
+// refused it, or it was never asked for.
+var ErrCommitRefused = errors.New("forge: the commit was refused")
+
 // ErrFileTooLarge is FileAt refusing a file over tuning's Forge.MaxFileBytes.
 var ErrFileTooLarge = errors.New("forge: file is over the size limit")
 
@@ -188,6 +206,14 @@ type Client interface {
 	// that is not a file there is an error wrapping fs.ErrNotExist, and a
 	// file over MaxFileBytes one wrapping ErrFileTooLarge.
 	FileAt(ctx context.Context, owner, repo, ref, path string) ([]byte, error)
+	// CommitFiles commits the new content of files as one commit on branch,
+	// whose parent is parent, and returns the commit's SHA. It commits
+	// nothing when the branch no longer points at parent. The commit's
+	// message is message. A commit known not to have been made, as one the
+	// forge refused on a branch that moved or one never asked for, is an
+	// error wrapping ErrCommitRefused: any other error leaves unknown whether
+	// the commit landed. A forge without the API returns ErrUnsupported.
+	CommitFiles(ctx context.Context, owner, repo, branch, parent, message string, files []FileChange) (string, error)
 	// Issue returns issue number of the repository. A number that names
 	// none is an error wrapping ErrNotFound.
 	Issue(ctx context.Context, owner, repo string, number int) (Issue, error)
@@ -291,6 +317,13 @@ type Client interface {
 	// PullRequest returns one pull request as it stands, open or closed. A
 	// missing one is an error wrapping ErrNotFound.
 	PullRequest(ctx context.Context, owner, repo string, number int) (OpenPullRequest, error)
+	// Commit returns what commit sha of owner/repo says of itself. A forge
+	// without the API returns ErrUnsupported.
+	Commit(ctx context.Context, owner, repo, sha string) (CommitInfo, error)
+	// OpenPullRequestsFrom returns the numbers of the open pull requests
+	// whose head is branch of owner/repo, as they stand. A forge without the
+	// API returns ErrUnsupported.
+	OpenPullRequestsFrom(ctx context.Context, owner, repo, branch string) ([]int, error)
 }
 
 // Reactions the bot leaves on a pull request it reviews and on a mention it

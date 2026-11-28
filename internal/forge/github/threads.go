@@ -208,9 +208,9 @@ func (c *Client) graphql(ctx context.Context, query string, vars map[string]any,
 	err = json.Unmarshal(raw, &env)
 	limited := strings.HasSuffix(env.DocumentationURL, "secondary-rate-limits") ||
 		strings.HasSuffix(env.DocumentationURL, "#abuse-rate-limits")
-	msgs := make([]string, len(env.Errors))
+	msgs, types := make([]string, len(env.Errors)), make([]string, len(env.Errors))
 	for i, e := range env.Errors {
-		msgs[i] = e.Message
+		msgs[i], types[i] = e.Message, e.Type
 		limited = limited || e.Type == "RATE_LIMITED"
 	}
 	if resp.StatusCode != http.StatusOK {
@@ -224,6 +224,9 @@ func (c *Client) graphql(ctx context.Context, query string, vars map[string]any,
 	if err != nil {
 		return fmt.Errorf("graphql: decode response: %w", err)
 	}
+	if len(env.Errors) > 0 && !limited {
+		return &answeredError{message: "graphql: " + strings.Join(msgs, "; "), types: types}
+	}
 	if len(env.Errors) > 0 {
 		return graphqlError(resp, "graphql: "+strings.Join(msgs, "; "), limited)
 	}
@@ -232,6 +235,16 @@ func (c *Client) graphql(ctx context.Context, query string, vars map[string]any,
 	}
 	return json.Unmarshal(env.Data, out)
 }
+
+// answeredError is a GraphQL request that GitHub answered with errors, of
+// the types types. An error during execution can follow an operation's side
+// effect, so only an error's type says that the operation did not run.
+type answeredError struct {
+	message string
+	types   []string
+}
+
+func (e *answeredError) Error() string { return e.message }
 
 // GraphQL reports limits in HTTP 200 responses too. Use the REST client's
 // error types so worker retries and final-attempt handling share one policy.

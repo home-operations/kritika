@@ -91,6 +91,14 @@ func (p *publishPhase) approve(ctx context.Context, counts review.Counts, curren
 	if ok && len(p.ownChanged) > 0 {
 		ok, why = false, ownReason(p.ownChanged)
 	}
+	if ok && p.pr.applied.Any() {
+		switch {
+		case !p.settings.Review.ApproveApplied:
+			ok, why = false, "kritika committed suggested fixes to this pull request"
+		case p.confidence == nil:
+			ok, why = false, "kritika committed suggested fixes to this pull request, and approving it takes a confidence score"
+		}
+	}
 	if ok {
 		requested, err := p.client.ChangesRequested(ctx, owner, repo, p.pr.number)
 		if err != nil {
@@ -100,6 +108,11 @@ func (p *publishPhase) approve(ctx context.Context, counts review.Counts, curren
 		if requested {
 			ok, why = false, "a reviewer has requested changes"
 		}
+	}
+	// A head that kritika committed fixes onto, or may have, moved on to
+	// them, whatever the stored head says yet.
+	if slices.Contains(p.pr.applied.Onto, p.pr.headSHA) {
+		current = false
 	}
 	switch {
 	case ok && !current:
@@ -171,19 +184,21 @@ func ownPaths(s configfile.Settings) []string {
 // them. changed names a rename by both of its names.
 func changedOwn(s configfile.Settings, changed []string) []string {
 	own := ownPaths(s)
-	for i, o := range own {
-		own[i] = path.Clean(o)
-	}
 	var out []string
 	for _, p := range changed {
-		if p == "" || slices.Contains(out, p) {
-			continue
-		}
-		if slices.ContainsFunc(own, func(o string) bool { return p == o || strings.HasPrefix(p, o+"/") }) {
+		if p != "" && !slices.Contains(out, p) && underOwn(own, p) {
 			out = append(out, p)
 		}
 	}
 	return out
+}
+
+// underOwn reports whether p is one of own, or under one of them.
+func underOwn(own []string, p string) bool {
+	return slices.ContainsFunc(own, func(o string) bool {
+		o = path.Clean(o)
+		return p == o || strings.HasPrefix(p, o+"/")
+	})
 }
 
 // diffPaths are the paths that a unified diff changes, a rename by both of

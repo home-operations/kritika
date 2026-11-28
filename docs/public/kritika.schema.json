@@ -45,6 +45,10 @@
                   "enum": ["low", "medium", "high", "critical"],
                   "description": "The highest risk that a change can be rated and still be approved, where a confidence score is asked for. It can only lower the admin's value."
                 },
+                "applied": {
+                  "type": "boolean",
+                  "description": "true approves a pull request that kritika committed suggested fixes to, where a confidence score passes as well. With auto-merge, such a pull request merges with no human reviewing the fixes. Off unless set. It can only turn the admin's value off."
+                },
                 "when": {
                   "type": "array",
                   "minItems": 1,
@@ -54,6 +58,10 @@
               }
             }
           ]
+        },
+        "apply": {
+          "type": "boolean",
+          "description": "true commits the review's exact suggestions to the pull request's branch, on GitHub and for a branch of the repository's own. kritika then approves the pull request only where approve.applied allows it. It replaces the admin's value."
         },
         "diagram": {
           "type": "boolean",
