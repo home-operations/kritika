@@ -119,7 +119,11 @@
       key: 'review.approve',
       value: (s) => (!s.review.approve ? 'no' : bounded(s.review.approveWhen, s.review.approveWhenInRepo) || 'yes'),
     },
-    { label: 'Approve after applied fixes', key: 'review.approve.applied', value: (s) => yes(s.review.approveApplied) },
+    {
+      label: 'Approve after applied fixes',
+      key: 'review.approve.applied',
+      value: (s) => (!s.review.approveApplied ? 'no' : s.confidence.model ? 'yes, where the score passes' : 'no: it needs a confidence model'),
+    },
     { label: 'Apply suggested fixes', key: 'review.apply', value: (s) => yes(s.review.apply) },
     { label: 'Approve with findings', key: 'review.approve.findings', value: (s) => (s.review.approveFindings === 'none' ? 'none open' : 'up to P2') },
     {

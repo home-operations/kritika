@@ -51,7 +51,8 @@ Installation events arrive automatically.
 
 Contents write access also permits pushing code. kritika pushes only to apply
 suggested fixes, where `review.apply` is on
-([applied fixes](/repository-config/#applied-fixes)).
+([applied fixes](/repository-config/#applied-fixes)). To apply fixes to files
+under `.github/workflows/`, also give the App write access to **Workflows**.
 If you change permissions later, each installation must approve them.
 
 Unless you intend to serve several accounts, allow installation only on your

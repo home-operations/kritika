@@ -68,6 +68,29 @@ func RecordAppliedCommit(ctx context.Context, tx pgx.Tx, prID, sha string) error
 	return nil
 }
 
+// ApplyState is a pull request as it stands before kritika commits fixes to
+// its branch: its head, whether it is open, whether another open pull
+// request of its repository has the same branch, which the commit would move
+// as well, and what kritika's fixes did to it.
+type ApplyState struct {
+	Head               string
+	Open, SharedBranch bool
+	Applied            AppliedFixes
+}
+
+// ReadApplyState returns pull request prID's ApplyState.
+func ReadApplyState(ctx context.Context, tx pgx.Tx, prID string) (ApplyState, error) {
+	var a ApplyState
+	err := tx.QueryRow(ctx, `SELECT p.head_sha, p.state = 'open', EXISTS (SELECT 1 FROM pull_requests o
+			WHERE o.repository_id = p.repository_id AND o.id <> p.id AND o.state = 'open' AND NOT o.fork AND o.head_ref = p.head_ref),
+		p.applied_onto, p.applied_commits
+		FROM pull_requests p WHERE p.id = $1`, prID).Scan(&a.Head, &a.Open, &a.SharedBranch, &a.Applied.Onto, &a.Applied.Commits)
+	if err != nil {
+		return a, fmt.Errorf("store: read the pull request for its fixes: %w", err)
+	}
+	return a, nil
+}
+
 // ReadAppliedFixes returns what kritika's suggested fixes did to pull
 // request prID.
 func ReadAppliedFixes(ctx context.Context, tx pgx.Tx, prID string) (AppliedFixes, error) {

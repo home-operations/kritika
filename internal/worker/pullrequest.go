@@ -148,6 +148,7 @@ func (w *Review) skipClosed(
 		if err := w.closedUnderJob(ctx, &e, jobID, client, file, account); err != nil {
 			return err
 		}
+		e.locked = true
 		return w.end(ctx, e, store.ReviewSkipped, e.pr.closed)
 	})
 }

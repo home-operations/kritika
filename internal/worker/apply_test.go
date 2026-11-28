@@ -6,7 +6,9 @@ import (
 	"testing"
 
 	"github.com/home-operations/kritika/internal/configfile"
+	"github.com/home-operations/kritika/internal/forge"
 	"github.com/home-operations/kritika/internal/review"
+	"github.com/home-operations/kritika/internal/store"
 )
 
 // TestApplicableFixes: only a finding of this review with an exact
@@ -53,6 +55,10 @@ func TestSplice(t *testing.T) {
 		{name: "a last line without a newline", content: "a\nb", fixes: []review.Finding{{Line: 2, Replacement: "B\nC"}}, want: "a\nB\nC", done: 1},
 		{name: "a CRLF file's last line without a newline", content: "a\r\nb", fixes: []review.Finding{{Line: 2, Replacement: "B\nC"}},
 			want: "a\r\nB\r\nC", done: 1},
+		{name: "an LF line of a file with CRLF lines too", content: "a\r\nb\nc\n", fixes: []review.Finding{{Line: 2, Replacement: "B"}},
+			want: "a\r\nB\nc\n", done: 1},
+		{name: "a fix that changes nothing in a file with mixed line endings", content: "a\r\nb\nc\n",
+			fixes: []review.Finding{{Line: 2, Replacement: "b"}}, want: "a\r\nb\nc\n"},
 		{name: "lines the file lacks", content: "a\n", fixes: []review.Finding{{Line: 2, Replacement: "B"}}, want: "a\n"},
 		{name: "a fix that changes nothing", content: "a\nb\n", fixes: []review.Finding{{Line: 2, Replacement: "b"}}, want: "a\nb\n"},
 	} {
@@ -66,8 +72,8 @@ func TestSplice(t *testing.T) {
 }
 
 func TestFixesMessage(t *testing.T) {
-	got := fixesMessage([]review.Finding{{Path: "a.go", Line: 3, Title: "Close the body"}})
-	if want := fixesHeadline + "\n\n- a.go:3 Close the body\n"; got != want {
+	got := fixesMessage("abcdef1234", []review.Finding{{Path: "a.go", Line: 3, Title: "Close the body"}})
+	if want := fixesHeadline + " of abcdef1\n\n- a.go:3 Close the body\n"; got != want {
 		t.Fatalf("message = %q, want %q", got, want)
 	}
 }
@@ -95,6 +101,28 @@ func TestApplyFixesWithholds(t *testing.T) {
 			applied, note := p.applyFixes(t.Context(), findings)
 			if applied || note != tt.note {
 				t.Fatalf("applyFixes = %v, %q; want nothing and %q", applied, note, tt.note)
+			}
+		})
+	}
+}
+
+// TestHeldForFixes: a passing status of a head that kritika committed fixes
+// onto, or tried to, is pending. Any other status, or another head's, stands.
+func TestHeldForFixes(t *testing.T) {
+	pr := &pullRequest{applied: store.AppliedFixes{Onto: []string{"h"}}}
+	for _, tt := range []struct {
+		name      string
+		head      string
+		state     forge.StatusState
+		wantState forge.StatusState
+	}{
+		{name: "a pass of a head fixes go onto", head: "h", state: forge.StatusSuccess, wantState: forge.StatusPending},
+		{name: "a failure of a head fixes go onto", head: "h", state: forge.StatusFailure, wantState: forge.StatusFailure},
+		{name: "a pass of another head", head: "k", state: forge.StatusSuccess, wantState: forge.StatusSuccess},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			if state, _ := heldForFixes(pr, tt.head, tt.state, "no findings"); state != tt.wantState {
+				t.Fatalf("state = %s, want %s", state, tt.wantState)
 			}
 		})
 	}

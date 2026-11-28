@@ -31,13 +31,15 @@ func refusal(t string) bool { return t == "STALE_DATA" || t == "FORBIDDEN" }
 func (c *Client) CommitFiles(
 	ctx context.Context, owner, repo, branch, parent, message string, files []forge.FileChange,
 ) (string, error) {
+	// The mutation is not sent until the bot is known, so a failure to know
+	// it made no commit.
 	login, err := c.BotLogin(ctx)
 	if err != nil {
-		return "", fmt.Errorf("github: commit to %s of %s/%s: %w", branch, owner, repo, err)
+		return "", fmt.Errorf("github: commit to %s of %s/%s: %w: %w", branch, owner, repo, forge.ErrCommitRefused, err)
 	}
 	bot, _, err := c.api.Users.Get(ctx, login)
 	if err != nil {
-		return "", fmt.Errorf("github: commit to %s of %s/%s: read %s: %w", branch, owner, repo, login, err)
+		return "", fmt.Errorf("github: commit to %s of %s/%s: read %s: %w: %w", branch, owner, repo, login, forge.ErrCommitRefused, err)
 	}
 	headline, body, _ := strings.Cut(message, "\n")
 	signoff := fmt.Sprintf("Signed-off-by: %s <%d+%s@users.noreply.github.com>", login, bot.GetID(), login)

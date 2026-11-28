@@ -152,7 +152,8 @@ type FileChange struct {
 	Content []byte
 }
 
-// ErrCommitRefused is the forge answering that it made no commit.
+// ErrCommitRefused is a commit known not to have been made: the forge
+// refused it, or it was never asked for.
 var ErrCommitRefused = errors.New("forge: the commit was refused")
 
 // ErrFileTooLarge is FileAt refusing a file over tuning's Forge.MaxFileBytes.
@@ -200,10 +201,10 @@ type Client interface {
 	// CommitFiles commits the new content of files as one commit on branch,
 	// whose parent is parent, and returns the commit's SHA. It commits
 	// nothing when the branch no longer points at parent. The commit's
-	// message is message. A commit that the forge answered it refused, as
-	// one on a branch that moved, is an error wrapping ErrCommitRefused: any
-	// other error leaves unknown whether the commit landed. A forge without
-	// the API returns ErrUnsupported.
+	// message is message. A commit known not to have been made, as one the
+	// forge refused on a branch that moved or one never asked for, is an
+	// error wrapping ErrCommitRefused: any other error leaves unknown whether
+	// the commit landed. A forge without the API returns ErrUnsupported.
 	CommitFiles(ctx context.Context, owner, repo, branch, parent, message string, files []FileChange) (string, error)
 	// Issue returns issue number of the repository. A number that names
 	// none is an error wrapping ErrNotFound.

@@ -81,6 +81,12 @@ func (w *Review) afterRun(
 		state, desc := skipVerdict(pack.carried, eff.Confidence.Gate, skipDescription(pack.SkipReason, pack.SkipDetail))
 		w.ownedWrite(sctx, afterRunEnded(args, pr, reviewID, client, logger), func(ctx context.Context) error {
 			owner, repo := pr.ownerRepo()
+			// Under the lock, the fixes as they stand decide whether the
+			// status can pass (heldForFixes).
+			if err := w.reloadApplied(ctx, args.AccountID, pr); err != nil {
+				return err
+			}
+			state, desc := heldForFixes(pr, args.HeadSHA, state, desc)
 			if err := client.SetStatus(ctx, owner, repo, args.HeadSHA, state, "kritika: "+desc); err != nil {
 				logger.Warn("commit status not set", "error", err)
 			}

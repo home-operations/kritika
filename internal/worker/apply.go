@@ -11,45 +11,52 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/home-operations/kritika/internal/configfile"
 	"github.com/home-operations/kritika/internal/forge"
 	"github.com/home-operations/kritika/internal/review"
 	"github.com/home-operations/kritika/internal/store"
 )
 
-// fixesHeadline is the subject of kritika's commits of suggested fixes, by
-// which a review knows a head that is one, whatever the database recorded.
+// fixesHeadline begins the subject of kritika's commits of suggested fixes,
+// by which a review knows a head that is one, whatever the database
+// recorded. fixesSubject is the whole subject, which names the head that the
+// commit was made onto.
 const fixesHeadline = "fix: apply suggested fixes from kritika's review"
 
-// fixAndApprove applies the review's suggested fixes, then approves the head
-// or withdraws kritika's approval (see approve). A merged or closed pull
-// request's head merges no more, so it is neither approved nor its approval
-// withdrawn. Nor is a head that the fixes moved on from. It returns the note
-// on the fixes and the approval's outcome, for the summary.
-func (p *publishPhase) fixAndApprove(ctx context.Context, findings []review.Finding, counts review.Counts) (string, *review.Approval) {
-	if err := p.w.reloadApplied(ctx, p.account.ID(), p.pr); err != nil {
-		p.logger.Warn("approval left as it stands: the applied fixes could not be read", "error", err)
-		return "", nil
-	}
-	applied, note := p.applyFixes(ctx, findings)
+// fixesSubject is the subject of kritika's commit of fixes onto head.
+func fixesSubject(head string) string { return fixesHeadline + " of " + review.ShortSHA(head) }
+
+// approveAfterFixes approves the head or withdraws kritika's approval (see
+// approve), once applied says whether the review's fixes moved the head on,
+// and note what became of them. A merged or closed pull request's head merges
+// no more, so it is neither approved nor its approval withdrawn. Nor is a head
+// that the fixes moved on from.
+func (p *publishPhase) approveAfterFixes(ctx context.Context, applied bool, note string, counts review.Counts) *review.Approval {
 	switch {
 	case !p.settings.Review.Approve:
-		return note, nil
+		return nil
 	case applied:
-		return note, &review.Approval{Reason: note}
+		return &review.Approval{Reason: note}
 	case p.pr.closed != "":
-		return note, nil
+		return nil
+	}
+	if err := p.w.reloadApplied(ctx, p.account.ID(), p.pr); err != nil {
+		p.logger.Warn("approval left as it stands: the applied fixes could not be read", "error", err)
+		return nil
 	}
 	scope := judgeApproval(ctx, p.w.Store, p.account.ID(), p.pr.id, p.trigger, p.settings.Review, p.logger)
-	return note, p.approve(ctx, counts, p.headCurrent(ctx), scope)
+	return p.approve(ctx, counts, p.headCurrent(ctx), scope)
 }
 
 // applyFixes commits the review's exact suggestions to the pull request's
 // branch, where review.apply asks for it, as one commit on the head that it
-// reviewed. It applies none on a fork's branch, none to a file that
-// configures kritika, and none on a head that is kritika's own commit of
-// fixes, so that it never fixes its own fixes. applied says that the head
-// moved on to the fixes, or may have. note says what it did or why it
-// applied nothing.
+// reviewed. It applies them on GitHub alone. It applies none on a fork's
+// branch or on one that another open pull request shares, none to a file
+// that configures kritika, and none on a head that is kritika's own commit
+// of fixes, so that it never fixes its own fixes. It reads the pull request as it stands, under
+// the publication lock, and applies none where it closed or its head moved.
+// applied says that the head moved on to the fixes, or may have. note says
+// what it did or why it applied nothing.
 func (p *publishPhase) applyFixes(ctx context.Context, findings []review.Finding) (applied bool, note string) {
 	if !p.settings.Review.Apply || p.pr.closed != "" {
 		return false, ""
@@ -66,17 +73,35 @@ func (p *publishPhase) applyFixes(ctx context.Context, findings []review.Finding
 		return false, "suggested fixes are not applied to a pull request from a fork"
 	case p.pr.headRef == "":
 		return false, "suggested fixes were not applied: the pull request's branch is not known"
+	case p.account.Forge != configfile.ForgeGitHub:
+		return false, "suggested fixes are not applied on this forge"
+	}
+	var state store.ApplyState
+	if err := p.w.Store.WithAccount(ctx, p.account.ID(), func(tx pgx.Tx) error {
+		var err error
+		state, err = store.ReadApplyState(ctx, tx, p.pr.id)
+		return err
+	}); err != nil {
+		p.logger.Warn("suggested fixes not applied: the pull request could not be read", "error", err)
+		return false, "suggested fixes were not applied: the pull request could not be read"
+	}
+	p.pr.applied = state.Applied
+	// A head that moved gets a review of its own, which applies its fixes.
+	switch {
+	case !state.Open || state.Head != p.pr.headSHA:
+		return false, ""
+	case state.SharedBranch:
+		return false, "suggested fixes are not applied: another open pull request has the same branch"
 	}
 	subject, err := p.rawHeadSubject(ctx)
 	switch {
 	case err != nil:
 		return false, "suggested fixes were not applied: the head could not be read"
-	case subject == fixesHeadline:
+	case strings.HasPrefix(subject, fixesHeadline):
 		return false, "no suggested fixes were applied: the head is kritika's own commit of suggested fixes"
 	}
 	files, fixed := p.fixedFiles(ctx, byPath)
-	// A head that moved gets a review of its own, which applies its fixes.
-	if len(files) == 0 || !p.headCurrent(ctx) {
+	if len(files) == 0 {
 		return false, ""
 	}
 	// A delivery that recorded this head before is made again: its commit
@@ -85,6 +110,7 @@ func (p *publishPhase) applyFixes(ctx context.Context, findings []review.Finding
 	recorded := slices.Contains(p.pr.applied.Onto, p.pr.headSHA)
 	if recorded {
 		if sha := p.landedFixes(ctx); sha != "" {
+			p.recordCommit(ctx, sha)
 			return true, appliedNote(len(fixed), sha)
 		}
 	}
@@ -94,6 +120,17 @@ func (p *publishPhase) applyFixes(ctx context.Context, findings []review.Finding
 		note = appliedNote(len(fixed), sha)
 	}
 	return applied, note
+}
+
+// heldForFixes is state and desc, but pending where they pass head and
+// kritika committed fixes onto head, or tried to: such a head that passed
+// could merge without the fixes that land on it. Every status of kritika's
+// that can pass goes through it.
+func heldForFixes(pr *pullRequest, head string, state forge.StatusState, desc string) (forge.StatusState, string) {
+	if state == forge.StatusSuccess && slices.Contains(pr.applied.Onto, head) {
+		return forge.StatusPending, "suggested fixes go on top of this commit (re-run the review if none appear), " + desc
+	}
+	return state, desc
 }
 
 // appliedNote says that n fixes were applied in commit sha.
@@ -176,7 +213,7 @@ func (p *publishPhase) commitFixes(
 		p.logger.Warn("suggested fixes not applied: kritika's approval was not dismissed", "error", err)
 		return takeBack("suggested fixes were not applied: kritika's approval could not be dismissed")
 	}
-	sha, err := p.client.CommitFiles(ctx, owner, repo, p.pr.headRef, p.pr.headSHA, fixesMessage(fixed), files)
+	sha, err := p.client.CommitFiles(ctx, owner, repo, p.pr.headRef, p.pr.headSHA, fixesMessage(p.pr.headSHA, fixed), files)
 	switch {
 	case errors.Is(err, forge.ErrUnsupported):
 		return takeBack("suggested fixes are not applied on this forge")
@@ -189,23 +226,29 @@ func (p *publishPhase) commitFixes(
 			return "", true, unknown
 		}
 	}
-	if err := p.recordApplied(ctx, store.RecordAppliedCommit, sha, &p.pr.applied.Commits); err != nil {
-		p.logger.Warn("the commit of suggested fixes was not recorded; the head it was made on stands for it", "commit", sha, "error", err)
-	}
+	p.recordCommit(ctx, sha)
 	return sha, true, ""
 }
 
-// landedFixes is kritika's commit of fixes that the branch points at, ""
-// when the branch cannot be read or points at another commit. A commit whose
-// answer was lost can still land after the branch is read, so "" does not
-// say that none did.
+// recordCommit records sha, kritika's commit of fixes. Failing that, the head
+// it was made onto, recorded before, stands for it.
+func (p *publishPhase) recordCommit(ctx context.Context, sha string) {
+	if err := p.recordApplied(ctx, store.RecordAppliedCommit, sha, &p.pr.applied.Commits); err != nil {
+		p.logger.Warn("the commit of suggested fixes was not recorded; the head it was made on stands for it", "commit", sha, "error", err)
+	}
+}
+
+// landedFixes is kritika's commit of fixes onto the head that the branch
+// points at, known by its subject, "" when the branch cannot be read or
+// points at another commit. A commit whose answer was lost can still land
+// after the branch is read, so "" does not say that none did.
 func (p *publishPhase) landedFixes(ctx context.Context) string {
 	owner, repo := p.pr.ownerRepo()
 	tip, _, err := p.client.BranchTip(ctx, owner, repo, p.pr.headRef)
 	if err != nil || tip == p.pr.headSHA {
 		return ""
 	}
-	if subject, err := p.client.CommitSubject(ctx, owner, repo, tip); err == nil && subject == fixesHeadline {
+	if subject, err := p.client.CommitSubject(ctx, owner, repo, tip); err == nil && subject == fixesSubject(p.pr.headSHA) {
 		return tip
 	}
 	return ""
@@ -269,16 +312,12 @@ func applicableFixes(findings []review.Finding, own func(path string) bool) map[
 // splice is content with the lines of each of fixes replaced by its
 // replacement, and the fixes that changed it. fixes are in line order and do
 // not overlap. A fix whose lines the content lacks is left out. Replaced
-// lines end as the file's lines do, and the file's last line keeps lacking a
-// line break where it lacks one.
+// lines end as the lines they replace do (see lineEnding), and the file's
+// last line keeps lacking a line break where it lacks one.
 func splice(content string, fixes []review.Finding) (string, []review.Finding) {
 	lines := strings.SplitAfter(content, "\n")
 	if lines[len(lines)-1] == "" {
 		lines = lines[:len(lines)-1]
-	}
-	eol := "\n"
-	if slices.ContainsFunc(lines, func(l string) bool { return strings.HasSuffix(l, "\r\n") }) {
-		eol = "\r\n"
 	}
 	var done []review.Finding
 	for _, f := range slices.Backward(fixes) {
@@ -286,6 +325,7 @@ func splice(content string, fixes []review.Finding) (string, []review.Finding) {
 		if end > len(lines) {
 			continue
 		}
+		eol := lineEnding(lines[:end])
 		repl := strings.Split(strings.TrimSuffix(f.Replacement, "\n"), "\n")
 		out := make([]string, len(repl))
 		for j, l := range repl {
@@ -304,11 +344,26 @@ func splice(content string, fixes []review.Finding) (string, []review.Finding) {
 	return strings.Join(lines, ""), done
 }
 
-// fixesMessage is the message of the commit that applies fixes: what it does,
-// then each fix by where it is and its finding's title.
-func fixesMessage(fixes []review.Finding) string {
+// lineEnding is how the last of lines that ends at all ends, so that replaced
+// lines end as the lines they replace do, or as the line before an
+// unterminated last line does. It is "\n" where none ends.
+func lineEnding(lines []string) string {
+	for _, l := range slices.Backward(lines) {
+		if strings.HasSuffix(l, "\r\n") {
+			return "\r\n"
+		}
+		if strings.HasSuffix(l, "\n") {
+			return "\n"
+		}
+	}
+	return "\n"
+}
+
+// fixesMessage is the message of the commit that applies fixes onto head:
+// what it does, then each fix by where it is and its finding's title.
+func fixesMessage(head string, fixes []review.Finding) string {
 	var b strings.Builder
-	b.WriteString(fixesHeadline + "\n\n")
+	b.WriteString(fixesSubject(head) + "\n\n")
 	for _, f := range fixes {
 		fmt.Fprintf(&b, "- %s:%d %s\n", f.Path, f.Line, f.Title)
 	}
@@ -322,24 +377,34 @@ func fixesMessage(fixes []review.Finding) string {
 // skip's to approve.
 func (b *Base) carriedHead(ctx context.Context, accountID string, pr *pullRequest) (bool, error) {
 	var head string
-	err := b.Store.WithAccount(ctx, accountID, func(tx pgx.Tx) error {
+	var applied store.AppliedFixes
+	if err := b.Store.WithAccount(ctx, accountID, func(tx pgx.Tx) error {
 		var err error
 		if head, err = store.PullRequestHead(ctx, tx, pr.id); err != nil {
 			return err
 		}
-		pr.applied, err = store.ReadAppliedFixes(ctx, tx, pr.id)
+		applied, err = store.ReadAppliedFixes(ctx, tx, pr.id)
 		return err
-	})
-	return err == nil && head == pr.headSHA, err
+	}); err != nil {
+		return false, err
+	}
+	pr.applied = applied
+	return head == pr.headSHA, nil
 }
 
-// reloadApplied reads what kritika's fixes did to pr again. Under the publication lock,
+// reloadApplied reads what kritika's fixes did to pr again, and leaves it as
+// it was where the read fails. Under the publication lock,
 // which a commit of fixes is made under too, an approval then rests on every
 // commit of fixes made so far.
 func (b *Base) reloadApplied(ctx context.Context, accountID string, pr *pullRequest) error {
-	return b.Store.WithAccount(ctx, accountID, func(tx pgx.Tx) error {
+	var applied store.AppliedFixes
+	if err := b.Store.WithAccount(ctx, accountID, func(tx pgx.Tx) error {
 		var err error
-		pr.applied, err = store.ReadAppliedFixes(ctx, tx, pr.id)
+		applied, err = store.ReadAppliedFixes(ctx, tx, pr.id)
 		return err
-	})
+	}); err != nil {
+		return err
+	}
+	pr.applied = applied
+	return nil
 }

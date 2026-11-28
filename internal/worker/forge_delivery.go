@@ -13,6 +13,7 @@ import (
 func (p *publishPhase) postInlineAndStatus(ctx context.Context, inline []forge.InlineComment, findings int) ([]int64, error) {
 	owner, repo := p.pr.ownerRepo()
 	state, desc := p.verdict(findings)
+	state, desc = heldForFixes(p.pr, p.pr.headSHA, state, desc)
 	var status errgroup.Group
 	status.Go(func() error {
 		defer p.timeStage("forge_status")()

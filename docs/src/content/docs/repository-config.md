@@ -151,16 +151,19 @@ Where two suggestions overlap, the first applies. GitHub signs the commit
 where it supports signing. The commit message ends with a `Signed-off-by`
 line of the bot, for a repository that checks for one. If the forge refuses
 the commit, the suggestions stay comments and the summary says why. If
-kritika cannot tell whether its commit landed, it counts the commit as made. Only
+kritika cannot tell whether its commit landed, it counts the commit as made.
+kritika never gives a passing status to a head that it committed fixes onto,
+or tried to: the status stays pending, so that head cannot merge without the
+fixes. Run the review again to settle it. Only
 GitHub applies fixes. The GitHub App needs Contents write access
 ([setup](/setup/)). The commit starts a review of its own, which counts
 toward `trigger.limit`.
 
 Before kritika commits, it dismisses its own approval. If the commit does
 not land, the same review can approve the pull request again. kritika does
-not approve a pull request that it committed to, even after later pushes. The exception is
-a configuration with `review.approve.applied: true` where a confidence score
-passes as well:
+not approve a pull request that it committed to, even after later pushes.
+The exception is the instance configuration below, with
+`review.approve.applied: true` and a confidence score that passes as well:
 
 ```yaml
 review:

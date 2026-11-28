@@ -49,6 +49,15 @@ func TestCommitFiles(t *testing.T) {
 			t.Fatalf("err = %v", err)
 		}
 	})
+	t.Run("a bot that cannot be read makes no commit", func(t *testing.T) {
+		f, c := newFakeAPI(t)
+		c.login = "kritika[bot]"
+		f.reply("GET /api/v3/users/kritika[bot]", 502, `bad gateway`)
+		_, err := c.CommitFiles(t.Context(), "o", "r", "feature", "abc123", "fix", []forge.FileChange{{Path: "a.go"}})
+		if !errors.Is(err, forge.ErrCommitRefused) || f.saw("POST /api/graphql") {
+			t.Fatalf("err = %v, mutation sent %v", err, f.saw("POST /api/graphql"))
+		}
+	})
 	t.Run("an error during execution leaves the commit unknown", func(t *testing.T) {
 		f, c := newFakeAPI(t)
 		c.login = "kritika[bot]"

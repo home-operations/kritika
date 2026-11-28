@@ -506,6 +506,12 @@ func (p *publishPhase) writeBack(
 		data.PriorHeadURL = p.client.CommitURL(owner, repo, p.prior.headSHA)
 		data.Prior = p.priorFindings(p.threadStates(ctx, resolvedThreads(p.resolved)))
 	}
+	// The fixes are committed before the commit status is set, so that a
+	// status that passes never lets the head merge without them.
+	applied, fixed := p.applyFixes(ctx, res.Findings)
+	if fixed != "" {
+		data.Notes = append(data.Notes, fixed)
+	}
 	body, renderNotes := review.RenderSummary(ctx, p.templates, data)
 	for _, n := range renderNotes {
 		p.logger.Warn("template fell back to the default", "note", n)
@@ -516,6 +522,11 @@ func (p *publishPhase) writeBack(
 		return 0, nil, err
 	}
 
+	// Under the lock, the fixes as they stand decide whether the status can
+	// pass (heldForFixes).
+	if err := p.w.reloadApplied(ctx, p.account.ID(), p.pr); err != nil {
+		return 0, nil, fmt.Errorf("worker: read the applied fixes: %w", err)
+	}
 	ids, err := p.postInlineAndStatus(ctx, inline, counts.Total())
 	switch {
 	case ids == nil:
@@ -533,14 +544,11 @@ func (p *publishPhase) writeBack(
 			linked = true
 		}
 	}
-	fixed, approval := p.fixAndApprove(ctx, res.Findings, counts)
-	if data.Approval = approval; fixed != "" {
-		data.Notes = append(data.Notes, fixed)
-	}
-	if linked || data.Approval != nil || fixed != "" {
-		// The threads, the applied fixes and the approval exist only now, so
-		// the summary is written a second time with the links and the
-		// verdict. Losing them is not worth failing the review.
+	data.Approval = p.approveAfterFixes(ctx, applied, fixed, counts)
+	if linked || data.Approval != nil {
+		// The threads and the approval exist only now, so the summary is
+		// written a second time with the links and the verdict. Losing them
+		// is not worth failing the review.
 		data.Result = res
 		body, _ = review.RenderSummary(ctx, p.templates, data)
 		defer p.timeStage("forge_summary_update")()
