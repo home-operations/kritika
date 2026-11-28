@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.0.129](https://github.com/home-operations/kritika/compare/0.0.128...0.0.129) (2026-11-28)
+
+
+### ⚠ BREAKING CHANGES
+
+* **review:** move approval findings and risk into the review.approve block ([#1579](https://github.com/home-operations/kritika/issues/1579))
+
+### Features
+
+* **review:** commit suggested fixes to the pull request with review.apply ([#1582](https://github.com/home-operations/kritika/issues/1582)) ([fdf5458](https://github.com/home-operations/kritika/commit/fdf54584e6c1a48c6f3280861acf96e3786a8790))
+* **review:** move approval findings and risk into the review.approve block ([#1579](https://github.com/home-operations/kritika/issues/1579)) ([6f261cb](https://github.com/home-operations/kritika/commit/6f261cbd7e9529cc653703d259fbbe9fa3b01a11))
+
 ## [0.0.128](https://github.com/home-operations/kritika/compare/0.0.127...0.0.128) (2026-11-28)
 
 
