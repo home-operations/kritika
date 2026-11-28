@@ -178,14 +178,9 @@ func (p *publishPhase) settleFixes(ctx context.Context) {
 	case err != nil:
 		p.logger.Warn("fixes on the head not settled: the branch could not be read", "error", err)
 	case tip == p.pr.headSHA:
-		if err := p.w.Store.WithAccount(ctx, p.account.ID(), func(tx pgx.Tx) error {
-			return store.ReleaseAppliedOnto(ctx, tx, p.pr.id, p.pr.headSHA)
-		}); err != nil {
-			p.logger.Warn("the status hold on the head stays", "error", err)
-			return
+		if p.releaseHead(ctx) {
+			p.logger.Info("status hold on the head released: no commit of fixes is confirmed")
 		}
-		p.logger.Info("status hold on the head released: no commit of fixes is confirmed")
-		p.pr.applied.Released = append(p.pr.applied.Released, p.pr.headSHA)
 	default:
 		if sha := p.landedFixes(ctx); sha != "" {
 			p.recordCommit(ctx, sha)
@@ -242,31 +237,36 @@ func (p *publishPhase) fixedFiles(ctx context.Context, byPath map[string][]revie
 	return files, fixed
 }
 
-// commitFixes commits files onto the head. It records the head first, unless
-// fresh says an earlier attempt did, so that no approval rests on a commit
-// that it made but could not record. It dismisses kritika's approval before
+// commitFixes commits files onto the head. It records the head first, so
+// that no approval rests on a commit that it made but could not record;
+// fresh says that no earlier attempt recorded it. It dismisses kritika's approval before
 // it commits, which the fixes withdraw: their commit's own review judges the
 // pull request again. It returns the commit and whether the head moved on
 // to it, or may have. It takes the head back only where it recorded it and
 // committed nothing for certain: a commit that it never made, or one that
-// the forge refused. note says why it committed nothing, or that it cannot
-// tell.
+// the forge refused. A head that a review someone asked for released before
+// the attempt gets that release back in the same cases. note says why it
+// committed nothing, or that it cannot tell.
 func (p *publishPhase) commitFixes(
 	ctx context.Context, fixed []review.Finding, files []forge.FileChange, fresh bool,
 ) (sha string, applied bool, note string) {
 	const unknown = "kritika may have applied suggested fixes: the forge did not say"
 	owner, repo := p.pr.ownerRepo()
 	// Recording the head holds its status again, where a review someone
-	// asked for released it.
+	// asked for released it. An attempt that commits nothing for certain
+	// gives the release back.
+	released := slices.Contains(p.pr.applied.Released, p.pr.headSHA)
 	if err := p.holdHead(ctx); err != nil {
 		p.logger.Warn("suggested fixes not applied: the head was not recorded", "error", err)
 		return "", false, "suggested fixes were not applied: kritika could not record them"
 	}
 	takeBack := func(note string) (string, bool, string) {
-		if !fresh {
+		switch {
+		case fresh:
+			p.unrecordApplied(ctx)
+		case !released || !p.releaseHead(ctx):
 			return "", true, unknown
 		}
-		p.unrecordApplied(ctx)
 		return "", false, note
 	}
 	// A status that passed before the head was held must not stand while
@@ -308,6 +308,20 @@ func (p *publishPhase) recordCommit(ctx context.Context, sha string) {
 	p.pr.applied.Commits = appendNew(p.pr.applied.Commits, sha)
 	p.pr.applied.Landed = appendNew(p.pr.applied.Landed, p.pr.headSHA)
 	p.pr.applied.Released = slices.DeleteFunc(p.pr.applied.Released, func(c string) bool { return c == p.pr.headSHA })
+}
+
+// releaseHead releases the status hold on the head (store.ReleaseAppliedOnto)
+// and reports whether it did. The head stays recorded, so approval stays
+// guarded.
+func (p *publishPhase) releaseHead(ctx context.Context) bool {
+	if err := p.w.Store.WithAccount(ctx, p.account.ID(), func(tx pgx.Tx) error {
+		return store.ReleaseAppliedOnto(ctx, tx, p.pr.id, p.pr.headSHA)
+	}); err != nil {
+		p.logger.Warn("the status hold on the head stays", "error", err)
+		return false
+	}
+	p.pr.applied.Released = appendNew(p.pr.applied.Released, p.pr.headSHA)
+	return true
 }
 
 // holdHead records the head among those that kritika commits fixes onto,

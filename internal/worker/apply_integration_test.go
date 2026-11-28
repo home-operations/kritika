@@ -210,6 +210,9 @@ func TestApplyFixesOutcomes(t *testing.T) {
 		number   int
 		head     string
 		recorded bool
+		// released is a recorded head whose hold a review someone asked
+		// for released, and stays so.
+		released bool
 		f        *applyForge
 		applied  bool
 		note     string
@@ -228,6 +231,9 @@ func TestApplyFixesOutcomes(t *testing.T) {
 			f: &applyForge{commitErr: errors.New("timeout"), tip: "forged",
 				infos: map[string]forge.CommitInfo{"forged": {Subject: fixesSubject("head"), Parents: []string{"head"}, Author: "mallory"}}},
 			applied: true, note: "kritika may have applied suggested fixes: the forge did not say", onto: []string{"head"}},
+		{name: "a retry, after a release, that the forge refuses gives the release back", number: 4267, recorded: true, released: true,
+			f:    &applyForge{commitErr: fmt.Errorf("%w: moved", forge.ErrCommitRefused), tip: "head"},
+			note: "suggested fixes were not applied: the forge refused the commit", onto: []string{"head"}},
 		{name: "a status that cannot be held", number: 4265, f: &applyForge{statusErr: errors.New("forbidden")},
 			note: "suggested fixes were not applied: the head's status could not be held"},
 		{name: "a delivery made again that stopped before its commit", number: 4253, recorded: true, f: &applyForge{tip: "head"},
@@ -257,7 +263,10 @@ func TestApplyFixesOutcomes(t *testing.T) {
 			if tt.recorded {
 				pr := h.load(tt.number)
 				if err := h.st.WithAccount(ctx, h.account.ID(), func(tx pgx.Tx) error {
-					return store.RecordAppliedOnto(ctx, tx, pr.id, "head")
+					if err := store.RecordAppliedOnto(ctx, tx, pr.id, "head"); err != nil || !tt.released {
+						return err
+					}
+					return store.ReleaseAppliedOnto(ctx, tx, pr.id, "head")
 				}); err != nil {
 					t.Fatal(err)
 				}
@@ -271,6 +280,9 @@ func TestApplyFixesOutcomes(t *testing.T) {
 				t.Fatalf("applyFixes = %v, %q with %d commit(s); want %v, %q with %d", applied, note, len(tt.f.commits), tt.applied, tt.note, tt.commits)
 			}
 			got := h.load(tt.number).applied
+			if released := slices.Contains(got.Released, "head"); released != tt.released {
+				t.Fatalf("released = %v, want %v", released, tt.released)
+			}
 			if len(got.Onto)+len(tt.onto) > 0 && !slices.Equal(got.Onto, tt.onto) || len(got.Commits)+len(tt.made) > 0 && !slices.Equal(got.Commits, tt.made) {
 				t.Fatalf("applied = %+v, want onto %v and commits %v", got, tt.onto, tt.made)
 			}
