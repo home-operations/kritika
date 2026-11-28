@@ -201,9 +201,10 @@ type Overrides struct {
 
 // ReviewSpec sets how a review is done. It sets the models. A role written
 // here, even empty, replaces kritika's default. It sets how hard they reason,
-// whether a finding must carry a suggested fix, and whether and what the
-// review approves. It sets how many files can change since the last review
-// before a re-review covers the whole pull request again. It also sets
+// whether a finding must carry a suggested fix, whether the review commits
+// its exact suggestions to the pull request, and whether and what it
+// approves. It sets how many files can change since the last review before
+// a re-review covers the whole pull request again. It also sets
 // whether the summary draws the change's flow, and whether its footer states
 // the pull request's spend.
 type ReviewSpec struct {
@@ -213,6 +214,7 @@ type ReviewSpec struct {
 	// to the provider.
 	Effort      *model.Effort `yaml:"effort,omitempty"`
 	Fixes       *bool         `yaml:"fixes,omitempty"`
+	Apply       *bool         `yaml:"apply,omitempty"`
 	Approve     *Approve      `yaml:"approve,omitempty"`
 	Incremental *int          `yaml:"incremental,omitempty"`
 	Diagram     *bool         `yaml:"diagram,omitempty"`
@@ -543,6 +545,15 @@ type Review struct {
 	// ApproveRisk is the highest risk that a change can be rated and still
 	// be approved, low unless set. Only a confidence score rates a risk.
 	ApproveRisk review.Risk `json:"approveRisk"`
+	// ApproveApplied is true to approve a pull request that kritika
+	// committed suggested fixes to, where a confidence score passes as
+	// well. Off unless set: with auto-merge, such a pull request merges with
+	// no human reviewing the fixes.
+	ApproveApplied bool `json:"approveApplied"`
+	// Apply is true to commit the review's exact suggestions to the pull
+	// request's branch, on GitHub and for a branch of the repository's own.
+	// Off unless set: the suggestions stay comments.
+	Apply bool `json:"apply"`
 	// Diagram is true to have the summary draw the flow the change adds
 	// or alters as a Mermaid diagram. Off unless set: it costs output
 	// tokens on every review.

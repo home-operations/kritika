@@ -88,6 +88,31 @@ func TestApproveCeilings(t *testing.T) {
 	}
 }
 
+// TestApplySettings: review.apply and review.approve's applied are off
+// unless set, and the Configuration page states them.
+func TestApplySettings(t *testing.T) {
+	authEnv(t)
+	f := mustLoad(t, minimal)
+	if r := f.Settings(&f.Accounts[0]).Review; r.Apply || r.ApproveApplied {
+		t.Fatalf("default apply %v, approve applied %v; want both off", r.Apply, r.ApproveApplied)
+	}
+	f = mustLoad(t, "review:\n  apply: true\n  approve: { applied: true }\n"+minimal)
+	r := f.Settings(&f.Accounts[0]).Review
+	if !r.Apply || !r.Approve || !r.ApproveApplied {
+		t.Fatalf("apply %v, approve %v, approve applied %v; want all on", r.Apply, r.Approve, r.ApproveApplied)
+	}
+	layer := f.FileLayer().Defaults
+	if defaultValue(layer, keyApply) != "true" || defaultValue(layer, keyApprove) != "applied true" {
+		t.Fatalf("the Configuration page states apply %q and approve %q", defaultValue(layer, keyApply), defaultValue(layer, keyApprove))
+	}
+	if src := f.Sources(&f.Accounts[0]); src[keyApply] != SourceDefaults || src["review.approve.applied"] != SourceDefaults {
+		t.Fatalf("sources = %v", src)
+	}
+	if _, err := load(t, "review:\n  approve: { applied: null }\n"+minimal); err == nil || !strings.Contains(err.Error(), "applied must not be empty") {
+		t.Fatalf("a null applied: err = %v", err)
+	}
+}
+
 func defaultValue(defaults []FileDefault, key string) string {
 	for _, d := range defaults {
 		if d.Key == key {
@@ -100,7 +125,7 @@ func defaultValue(defaults []FileDefault, key string) string {
 func TestApproveRejects(t *testing.T) {
 	authEnv(t)
 	for name, tt := range map[string]struct{ approve, want string }{
-		"an empty block":       {"{}", "a block must set when, findings or risk"},
+		"an empty block":       {"{}", "a block must set when, findings, risk or applied"},
 		"an empty list":        {"{ when: [] }", "when must not be empty"},
 		"an unknown key":       {"{ if: [] }", "field if not found"},
 		"a number":             {"3", "cannot"},

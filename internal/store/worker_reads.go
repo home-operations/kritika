@@ -19,16 +19,74 @@ type ReviewPullRequest struct {
 	AuthorIsBot                     bool
 	State                           string
 	Merged                          bool
+	// HeadRef is the branch the pull request is from, and Fork says that
+	// the branch is in another repository.
+	HeadRef string
+	Fork    bool
+	// Applied is what kritika's suggested fixes did to it.
+	Applied AppliedFixes
+}
+
+// AppliedFixes is what kritika's suggested fixes did to a pull request: Onto
+// are the heads that it committed fixes onto, each recorded before it
+// commits, and Commits the commits that it made.
+type AppliedFixes struct {
+	Onto, Commits []string
+}
+
+// Any reports whether kritika committed fixes to the pull request, or may
+// have.
+func (a AppliedFixes) Any() bool { return len(a.Onto) > 0 || len(a.Commits) > 0 }
+
+// RecordAppliedOnto records sha among the heads of pull request prID that
+// kritika commits fixes onto.
+func RecordAppliedOnto(ctx context.Context, tx pgx.Tx, prID, sha string) error {
+	if _, err := tx.Exec(ctx, `UPDATE pull_requests SET applied_onto = array_append(applied_onto, $2)
+		WHERE id = $1 AND NOT $2 = ANY(applied_onto)`, prID, sha); err != nil {
+		return fmt.Errorf("store: record applied head: %w", err)
+	}
+	return nil
+}
+
+// UnrecordAppliedOnto takes sha back from the heads of pull request prID
+// that kritika commits fixes onto.
+func UnrecordAppliedOnto(ctx context.Context, tx pgx.Tx, prID, sha string) error {
+	if _, err := tx.Exec(ctx, `UPDATE pull_requests SET applied_onto = array_remove(applied_onto, $2) WHERE id = $1`,
+		prID, sha); err != nil {
+		return fmt.Errorf("store: unrecord applied head: %w", err)
+	}
+	return nil
+}
+
+// RecordAppliedCommit records sha among the commits of fixes that kritika
+// made on pull request prID.
+func RecordAppliedCommit(ctx context.Context, tx pgx.Tx, prID, sha string) error {
+	if _, err := tx.Exec(ctx, `UPDATE pull_requests SET applied_commits = array_append(applied_commits, $2)
+		WHERE id = $1 AND NOT $2 = ANY(applied_commits)`, prID, sha); err != nil {
+		return fmt.Errorf("store: record applied commit: %w", err)
+	}
+	return nil
+}
+
+// ReadAppliedFixes returns what kritika's suggested fixes did to pull
+// request prID.
+func ReadAppliedFixes(ctx context.Context, tx pgx.Tx, prID string) (AppliedFixes, error) {
+	var a AppliedFixes
+	if err := tx.QueryRow(ctx, `SELECT applied_onto, applied_commits FROM pull_requests WHERE id = $1`, prID).
+		Scan(&a.Onto, &a.Commits); err != nil {
+		return a, fmt.Errorf("store: read applied fixes: %w", err)
+	}
+	return a, nil
 }
 
 func FindReviewPullRequest(ctx context.Context, tx pgx.Tx, repositoryID string, number int) (ReviewPullRequest, error) {
 	var pr ReviewPullRequest
 	err := tx.QueryRow(ctx, `SELECT p.id, p.repository_id, r.name, p.number, p.head_sha, p.base_ref, p.title, p.author,
-		p.author_is_bot, p.state, p.merged
+		p.author_is_bot, p.state, p.merged, p.head_ref, p.fork, p.applied_onto, p.applied_commits
 		FROM pull_requests p JOIN repositories r ON r.id = p.repository_id
 		WHERE p.repository_id = $1 AND p.number = $2`, repositoryID, number).
 		Scan(&pr.ID, &pr.RepositoryID, &pr.Repository, &pr.Number, &pr.HeadSHA, &pr.BaseRef, &pr.Title, &pr.Author,
-			&pr.AuthorIsBot, &pr.State, &pr.Merged)
+			&pr.AuthorIsBot, &pr.State, &pr.Merged, &pr.HeadRef, &pr.Fork, &pr.Applied.Onto, &pr.Applied.Commits)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return pr, ErrNotFound
 	}

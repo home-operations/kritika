@@ -231,6 +231,12 @@ func (r Review) overlay(o *Overrides) Review {
 		r.Approve, r.ApproveWhen = a.On, a.When
 		r.ApproveFindings = cmp.Or(a.Findings, r.ApproveFindings)
 		r.ApproveRisk = cmp.Or(a.Risk, r.ApproveRisk)
+		if a.Applied != nil {
+			r.ApproveApplied = *a.Applied
+		}
+	}
+	if o.Review.Apply != nil {
+		r.Apply = *o.Review.Apply
 	}
 	if o.Review.Diagram != nil {
 		r.Diagram = *o.Review.Diagram

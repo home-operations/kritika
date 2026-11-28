@@ -440,6 +440,12 @@ func (c *Client) CommitSubject(ctx context.Context, owner, repo, sha string) (st
 	return strings.TrimSpace(subject), nil
 }
 
+// CommitFiles implements forge.Client. Applying suggested fixes is not
+// built for Forgejo and Gitea yet.
+func (c *Client) CommitFiles(context.Context, string, string, string, string, string, []forge.FileChange) (string, error) {
+	return "", forge.ErrUnsupported
+}
+
 // FileAt implements forge.Client through the raw endpoint, read up to the
 // size limit.
 func (c *Client) FileAt(ctx context.Context, owner, repo, ref, path string) ([]byte, error) {

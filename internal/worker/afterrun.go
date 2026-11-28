@@ -91,6 +91,10 @@ func (w *Review) afterRun(
 					logger.Warn("approval left as it stands", "error", err)
 					return nil
 				}
+				if current, err := w.carriedHead(ctx, args.AccountID, pr); err != nil || !current {
+					logger.Warn("approval left as it stands", "head_current", current, "error", err)
+					return nil
+				}
 				carryApproval(ctx, logger, scope, client, pr, eff.Settings, pack.carried, pack.open, own)
 			}
 			return nil

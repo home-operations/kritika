@@ -382,6 +382,12 @@ func (b *boundedFile) Write(p []byte) (int, error) {
 	return len(p), nil
 }
 
+// CommitFiles implements forge.Client. Applying suggested fixes is not
+// built for GitLab yet.
+func (c *Client) CommitFiles(context.Context, string, string, string, string, string, []forge.FileChange) (string, error) {
+	return "", forge.ErrUnsupported
+}
+
 // FileAt implements forge.Client through the raw file endpoint, read up
 // to the size limit. Under WaitOwnRateLimit it answers a 429 at once.
 func (c *Client) FileAt(ctx context.Context, owner, repo, ref, path string) ([]byte, error) {

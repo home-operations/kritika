@@ -1,0 +1,345 @@
+package worker
+
+import (
+	"cmp"
+	"context"
+	"errors"
+	"fmt"
+	"maps"
+	"slices"
+	"strings"
+
+	"github.com/jackc/pgx/v5"
+
+	"github.com/home-operations/kritika/internal/forge"
+	"github.com/home-operations/kritika/internal/review"
+	"github.com/home-operations/kritika/internal/store"
+)
+
+// fixesHeadline is the subject of kritika's commits of suggested fixes, by
+// which a review knows a head that is one, whatever the database recorded.
+const fixesHeadline = "fix: apply suggested fixes from kritika's review"
+
+// fixAndApprove applies the review's suggested fixes, then approves the head
+// or withdraws kritika's approval (see approve). A merged or closed pull
+// request's head merges no more, so it is neither approved nor its approval
+// withdrawn. Nor is a head that the fixes moved on from. It returns the note
+// on the fixes and the approval's outcome, for the summary.
+func (p *publishPhase) fixAndApprove(ctx context.Context, findings []review.Finding, counts review.Counts) (string, *review.Approval) {
+	if err := p.w.reloadApplied(ctx, p.account.ID(), p.pr); err != nil {
+		p.logger.Warn("approval left as it stands: the applied fixes could not be read", "error", err)
+		return "", nil
+	}
+	applied, note := p.applyFixes(ctx, findings)
+	switch {
+	case !p.settings.Review.Approve:
+		return note, nil
+	case applied:
+		return note, &review.Approval{Reason: note}
+	case p.pr.closed != "":
+		return note, nil
+	}
+	scope := judgeApproval(ctx, p.w.Store, p.account.ID(), p.pr.id, p.trigger, p.settings.Review, p.logger)
+	return note, p.approve(ctx, counts, p.headCurrent(ctx), scope)
+}
+
+// applyFixes commits the review's exact suggestions to the pull request's
+// branch, where review.apply asks for it, as one commit on the head that it
+// reviewed. It applies none on a fork's branch, none to a file that
+// configures kritika, and none on a head that is kritika's own commit of
+// fixes, so that it never fixes its own fixes. applied says that the head
+// moved on to the fixes, or may have. note says what it did or why it
+// applied nothing.
+func (p *publishPhase) applyFixes(ctx context.Context, findings []review.Finding) (applied bool, note string) {
+	if !p.settings.Review.Apply || p.pr.closed != "" {
+		return false, ""
+	}
+	own := p.ownPaths
+	if own == nil {
+		own = ownPaths(p.settings)
+	}
+	byPath := applicableFixes(findings, func(path string) bool { return underOwn(own, path) })
+	switch {
+	case len(byPath) == 0:
+		return false, ""
+	case p.pr.fork:
+		return false, "suggested fixes are not applied to a pull request from a fork"
+	case p.pr.headRef == "":
+		return false, "suggested fixes were not applied: the pull request's branch is not known"
+	}
+	subject, err := p.rawHeadSubject(ctx)
+	switch {
+	case err != nil:
+		return false, "suggested fixes were not applied: the head could not be read"
+	case subject == fixesHeadline:
+		return false, "no suggested fixes were applied: the head is kritika's own commit of suggested fixes"
+	}
+	files, fixed := p.fixedFiles(ctx, byPath)
+	// A head that moved gets a review of its own, which applies its fixes.
+	if len(files) == 0 || !p.headCurrent(ctx) {
+		return false, ""
+	}
+	// A delivery that recorded this head before is made again: its commit
+	// at the branch's tip is the one that landed, and otherwise it commits
+	// again, onto the head that the branch must still point at.
+	recorded := slices.Contains(p.pr.applied.Onto, p.pr.headSHA)
+	if recorded {
+		if sha := p.landedFixes(ctx); sha != "" {
+			return true, appliedNote(len(fixed), sha)
+		}
+	}
+	sha, applied, note := p.commitFixes(ctx, fixed, files, !recorded)
+	if applied && sha != "" {
+		p.logger.Info("suggested fixes applied", "commit", sha, "fixes", len(fixed))
+		note = appliedNote(len(fixed), sha)
+	}
+	return applied, note
+}
+
+// appliedNote says that n fixes were applied in commit sha.
+func appliedNote(n int, sha string) string {
+	return fmt.Sprintf("kritika applied %d suggested fix(es) in %s", n, review.ShortSHA(sha))
+}
+
+// rawHeadSubject is the subject of the head commit as the forge has it, read
+// once for the summary's footer and the fixes alike.
+func (p *publishPhase) rawHeadSubject(ctx context.Context) (string, error) {
+	if !p.subjectRead {
+		owner, repo := p.pr.ownerRepo()
+		p.subject, p.subjectErr = p.client.CommitSubject(ctx, owner, repo, p.pr.headSHA)
+		p.subjectRead = true
+	}
+	return p.subject, p.subjectErr
+}
+
+// headSubject is the head commit's subject line for the sticky comment's
+// footer, cut and escaped for Markdown, "" when the forge did not say: the
+// comment then names the commit by its hash.
+func (p *publishPhase) headSubject(ctx context.Context) string {
+	subject, err := p.rawHeadSubject(ctx)
+	if err != nil {
+		p.logger.Warn("head commit subject not read", "error", err)
+	}
+	return review.FooterSubject(subject)
+}
+
+// fixedFiles is the files of the head with byPath's fixes applied, and the
+// fixes that changed them. A file that cannot be read keeps its fixes as
+// comments.
+func (p *publishPhase) fixedFiles(ctx context.Context, byPath map[string][]review.Finding) ([]forge.FileChange, []review.Finding) {
+	owner, repo := p.pr.ownerRepo()
+	var files []forge.FileChange
+	var fixed []review.Finding
+	for _, path := range slices.Sorted(maps.Keys(byPath)) {
+		content, err := p.client.FileAt(ctx, owner, repo, p.pr.headSHA, path)
+		if err != nil {
+			p.logger.Warn("suggested fixes to a file not applied", "path", path, "error", err)
+			continue
+		}
+		spliced, done := splice(string(content), byPath[path])
+		if len(done) > 0 {
+			files = append(files, forge.FileChange{Path: path, Content: []byte(spliced)})
+			fixed = append(fixed, done...)
+		}
+	}
+	return files, fixed
+}
+
+// commitFixes commits files onto the head. It records the head first, unless
+// fresh says an earlier attempt did, so that no approval rests on a commit
+// that it made but could not record. It dismisses kritika's approval before
+// it commits, which the fixes withdraw: their commit's own review judges the
+// pull request again. It returns the commit and whether the head moved on
+// to it, or may have. It takes the head back only where it recorded it and
+// committed nothing for certain: a commit that it never made, or one that
+// the forge refused. note says why it committed nothing, or that it cannot
+// tell.
+func (p *publishPhase) commitFixes(
+	ctx context.Context, fixed []review.Finding, files []forge.FileChange, fresh bool,
+) (sha string, applied bool, note string) {
+	const unknown = "kritika may have applied suggested fixes: the forge did not say"
+	owner, repo := p.pr.ownerRepo()
+	if fresh {
+		if err := p.recordApplied(ctx, store.RecordAppliedOnto, p.pr.headSHA, &p.pr.applied.Onto); err != nil {
+			p.logger.Warn("suggested fixes not applied: the head was not recorded", "error", err)
+			return "", false, "suggested fixes were not applied: kritika could not record them"
+		}
+	}
+	takeBack := func(note string) (string, bool, string) {
+		if !fresh {
+			return "", true, unknown
+		}
+		p.unrecordApplied(ctx)
+		return "", false, note
+	}
+	if _, err := p.client.DismissApprovals(ctx, owner, repo, p.pr.number, "kritika: applying suggested fixes."); err != nil {
+		p.logger.Warn("suggested fixes not applied: kritika's approval was not dismissed", "error", err)
+		return takeBack("suggested fixes were not applied: kritika's approval could not be dismissed")
+	}
+	sha, err := p.client.CommitFiles(ctx, owner, repo, p.pr.headRef, p.pr.headSHA, fixesMessage(fixed), files)
+	switch {
+	case errors.Is(err, forge.ErrUnsupported):
+		return takeBack("suggested fixes are not applied on this forge")
+	case errors.Is(err, forge.ErrCommitRefused):
+		p.logger.Warn("the commit of suggested fixes was refused", "error", err)
+		return takeBack("suggested fixes were not applied: the forge refused the commit")
+	case err != nil:
+		p.logger.Warn("the commit of suggested fixes failed", "error", err)
+		if sha = p.landedFixes(ctx); sha == "" {
+			return "", true, unknown
+		}
+	}
+	if err := p.recordApplied(ctx, store.RecordAppliedCommit, sha, &p.pr.applied.Commits); err != nil {
+		p.logger.Warn("the commit of suggested fixes was not recorded; the head it was made on stands for it", "commit", sha, "error", err)
+	}
+	return sha, true, ""
+}
+
+// landedFixes is kritika's commit of fixes that the branch points at, ""
+// when the branch cannot be read or points at another commit. A commit whose
+// answer was lost can still land after the branch is read, so "" does not
+// say that none did.
+func (p *publishPhase) landedFixes(ctx context.Context) string {
+	owner, repo := p.pr.ownerRepo()
+	tip, _, err := p.client.BranchTip(ctx, owner, repo, p.pr.headRef)
+	if err != nil || tip == p.pr.headSHA {
+		return ""
+	}
+	if subject, err := p.client.CommitSubject(ctx, owner, repo, tip); err == nil && subject == fixesHeadline {
+		return tip
+	}
+	return ""
+}
+
+// recordApplied records sha with record, and adds it to list, the pull
+// request's own record of it.
+func (p *publishPhase) recordApplied(
+	ctx context.Context, record func(context.Context, pgx.Tx, string, string) error, sha string, list *[]string,
+) error {
+	if err := p.w.Store.WithAccount(ctx, p.account.ID(), func(tx pgx.Tx) error {
+		return record(ctx, tx, p.pr.id, sha)
+	}); err != nil {
+		return err
+	}
+	if !slices.Contains(*list, sha) {
+		*list = append(*list, sha)
+	}
+	return nil
+}
+
+// unrecordApplied takes back the head that a commit which was refused, or
+// never made, was recorded on. Failing that, the head stays: the pull
+// request is then not approved, which is the safe way to be wrong.
+func (p *publishPhase) unrecordApplied(ctx context.Context) {
+	if err := p.w.Store.WithAccount(ctx, p.account.ID(), func(tx pgx.Tx) error {
+		return store.UnrecordAppliedOnto(ctx, tx, p.pr.id, p.pr.headSHA)
+	}); err != nil {
+		p.logger.Warn("the head of fixes that did not land stays recorded", "error", err)
+		return
+	}
+	p.pr.applied.Onto = slices.DeleteFunc(p.pr.applied.Onto, func(c string) bool { return c == p.pr.headSHA })
+}
+
+// applicableFixes is the findings whose exact suggestion can be committed,
+// by path and in line order. A finding carried from an earlier review is
+// left out: its lines are that review's head. So is one on a path that own
+// says configures kritika. Where two overlap, the first applies.
+func applicableFixes(findings []review.Finding, own func(path string) bool) map[string][]review.Finding {
+	byPath := map[string][]review.Finding{}
+	for _, f := range findings {
+		if f.Replacement == "" || f.CarriedFrom != "" || f.Line < 1 || own(f.Path) {
+			continue
+		}
+		byPath[f.Path] = append(byPath[f.Path], f)
+	}
+	for path, fixes := range byPath {
+		slices.SortStableFunc(fixes, func(a, b review.Finding) int { return cmp.Compare(a.Line, b.Line) })
+		kept, last := fixes[:0], 0
+		for _, f := range fixes {
+			if f.Line > last {
+				kept = append(kept, f)
+				last = max(f.Line, f.EndLine)
+			}
+		}
+		byPath[path] = kept
+	}
+	return byPath
+}
+
+// splice is content with the lines of each of fixes replaced by its
+// replacement, and the fixes that changed it. fixes are in line order and do
+// not overlap. A fix whose lines the content lacks is left out. Replaced
+// lines end as the file's lines do, and the file's last line keeps lacking a
+// line break where it lacks one.
+func splice(content string, fixes []review.Finding) (string, []review.Finding) {
+	lines := strings.SplitAfter(content, "\n")
+	if lines[len(lines)-1] == "" {
+		lines = lines[:len(lines)-1]
+	}
+	eol := "\n"
+	if slices.ContainsFunc(lines, func(l string) bool { return strings.HasSuffix(l, "\r\n") }) {
+		eol = "\r\n"
+	}
+	var done []review.Finding
+	for _, f := range slices.Backward(fixes) {
+		end := max(f.Line, f.EndLine)
+		if end > len(lines) {
+			continue
+		}
+		repl := strings.Split(strings.TrimSuffix(f.Replacement, "\n"), "\n")
+		out := make([]string, len(repl))
+		for j, l := range repl {
+			out[j] = strings.TrimSuffix(l, "\r") + eol
+		}
+		if !strings.HasSuffix(lines[end-1], "\n") {
+			out[len(out)-1] = strings.TrimSuffix(out[len(out)-1], eol)
+		}
+		if slices.Equal(out, lines[f.Line-1:end]) {
+			continue
+		}
+		lines = slices.Replace(lines, f.Line-1, end, out...)
+		done = append(done, f)
+	}
+	slices.Reverse(done)
+	return strings.Join(lines, ""), done
+}
+
+// fixesMessage is the message of the commit that applies fixes: what it does,
+// then each fix by where it is and its finding's title.
+func fixesMessage(fixes []review.Finding) string {
+	var b strings.Builder
+	b.WriteString(fixesHeadline + "\n\n")
+	for _, f := range fixes {
+		fmt.Fprintf(&b, "- %s:%d %s\n", f.Path, f.Line, f.Title)
+	}
+	return b.String()
+}
+
+// carriedHead reads pr's head and what kritika's fixes did to it again, under the
+// publication lock that a commit of fixes is made under too, for the approval
+// that a skip carries. It reports whether pr's head is still the pull
+// request's: one that moved, as to kritika's commit of fixes, is not the
+// skip's to approve.
+func (b *Base) carriedHead(ctx context.Context, accountID string, pr *pullRequest) (bool, error) {
+	var head string
+	err := b.Store.WithAccount(ctx, accountID, func(tx pgx.Tx) error {
+		var err error
+		if head, err = store.PullRequestHead(ctx, tx, pr.id); err != nil {
+			return err
+		}
+		pr.applied, err = store.ReadAppliedFixes(ctx, tx, pr.id)
+		return err
+	})
+	return err == nil && head == pr.headSHA, err
+}
+
+// reloadApplied reads what kritika's fixes did to pr again. Under the publication lock,
+// which a commit of fixes is made under too, an approval then rests on every
+// commit of fixes made so far.
+func (b *Base) reloadApplied(ctx context.Context, accountID string, pr *pullRequest) error {
+	return b.Store.WithAccount(ctx, accountID, func(tx pgx.Tx) error {
+		var err error
+		pr.applied, err = store.ReadAppliedFixes(ctx, tx, pr.id)
+		return err
+	})
+}

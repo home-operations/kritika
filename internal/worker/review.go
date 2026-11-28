@@ -418,10 +418,19 @@ func (w *Review) skipUnchangedBot(
 		return patch, true, err
 	}
 	if settings.Review.Approve {
-		scope := judgeApproval(ctx, w.Store, e.args.AccountID, e.pr.id, e.args.Trigger, settings.Review, e.logger)
 		// botPatch found the patch unchanged, so it read the diff.
 		diff, _ := forgeDiff()
-		carryApproval(ctx, e.logger, scope, e.client, e.pr, settings, e.carried, e.open, changedOwn(settings, diffPaths(diff)))
+		own := changedOwn(settings, diffPaths(diff))
+		if err := lockedWrite(ctx, w.Store.WithPublicationLock, e.pr.id, func(ctx context.Context) error {
+			if current, err := w.carriedHead(ctx, e.args.AccountID, e.pr); err != nil || !current {
+				return err
+			}
+			scope := judgeApproval(ctx, w.Store, e.args.AccountID, e.pr.id, e.args.Trigger, settings.Review, e.logger)
+			carryApproval(ctx, e.logger, scope, e.client, e.pr, settings, e.carried, e.open, own)
+			return nil
+		}); err != nil {
+			e.logger.Warn("approval left as it stands", "error", err)
+		}
 	}
 	return patch, true, nil
 }

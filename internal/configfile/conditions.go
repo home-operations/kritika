@@ -53,18 +53,21 @@ func (a Switch) String() string {
 // Approve is review.approve: true or false, or a block that turns approval
 // on and sets what it allows. Findings is the most severe finding that a
 // review can leave open and still be approved, p2 or none. Risk is the
-// highest risk that a change can be rated and still be approved. When lists
-// the conditions, one of which a pull request must hold for to be approved.
-// The block sets at least one of them: true is on with the values that
-// stand.
+// highest risk that a change can be rated and still be approved. Applied
+// says whether a pull request that kritika committed suggested fixes to can
+// be approved. When lists the conditions, one of which a pull request must
+// hold for to be approved. The block sets at least one of them: true is on
+// with the values that stand.
 type Approve struct {
 	On       bool            `yaml:"-"`
 	When     []When          `yaml:"when"`
 	Findings review.Severity `yaml:"findings"`
 	Risk     review.Risk     `yaml:"risk"`
+	Applied  *bool           `yaml:"applied"`
 }
 
-// UnmarshalYAML takes a boolean, or a mapping with when, findings or risk.
+// UnmarshalYAML takes a boolean, or a mapping with when, findings, risk or
+// applied.
 // A key written empty or null is refused rather than taken as left out, so
 // a block that lost its conditions does not approve every pull request.
 func (a *Approve) UnmarshalYAML(n *yaml.Node) error {
@@ -77,7 +80,7 @@ func (a *Approve) UnmarshalYAML(n *yaml.Node) error {
 	if err := n.Decode(&written); err != nil {
 		return err
 	}
-	for _, key := range []string{"when", "findings", "risk"} {
+	for _, key := range []string{"when", "findings", "risk", "applied"} {
 		if v, ok := written[key]; ok && (v == nil || v == "") {
 			return fmt.Errorf("%s must not be empty", key)
 		}
@@ -93,8 +96,8 @@ func (a *Approve) UnmarshalYAML(n *yaml.Node) error {
 	if _, ok := written["when"]; ok && len(b.When) == 0 {
 		return errors.New("when must not be empty")
 	}
-	if len(b.When) == 0 && b.Findings == "" && b.Risk == "" {
-		return errors.New("a block must set when, findings or risk; true is on for every pull request")
+	if len(b.When) == 0 && b.Findings == "" && b.Risk == "" && b.Applied == nil {
+		return errors.New("a block must set when, findings, risk or applied; true is on for every pull request")
 	}
 	*a = Approve(b)
 	a.On = true
@@ -109,6 +112,9 @@ func (a Approve) String() string {
 	}
 	if a.Risk != "" {
 		parts = append(parts, "risk "+string(a.Risk))
+	}
+	if a.Applied != nil {
+		parts = append(parts, "applied "+strconv.FormatBool(*a.Applied))
 	}
 	if len(a.When) > 0 {
 		parts = append(parts, "when "+whenLabel(a.When))

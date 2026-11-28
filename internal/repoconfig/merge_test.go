@@ -113,7 +113,11 @@ func TestMerge(t *testing.T) {
 				s.Review.Approve, s.Review.ApproveWhenInRepo = true, []configfile.When{{Name: "bumps", Expr: "pr.bot"}}
 			},
 		},
-		{name: "an empty approval block", doc: "review: { approve: {} }\n", wantErr: "a block must set when, findings or risk"},
+		{
+			name: "apply replaces the admin's", doc: "review: { apply: true }\n",
+			want: func(s *configfile.Settings) { s.Review.Apply = true },
+		},
+		{name: "an empty approval block", doc: "review: { approve: {} }\n", wantErr: "a block must set when, findings, risk or applied"},
 		{name: "a null approval condition list", doc: "review: { approve: { findings: none, when: null } }\n", wantErr: "when must not be empty"},
 		{name: "an approval condition on the diff", doc: "review: { approve: { when: [{ expr: 'pr.lines > 1' }] } }\n",
 			wantErr: "review.approve.when[0]: pr.lines"},
@@ -527,9 +531,15 @@ func TestMergeApproveCeilings(t *testing.T) {
 		doc                     string
 		findings, risk, dropped string
 		// off is the admin's approval left off, under a block whose only
-		// values were dropped.
-		off bool
+		// values were dropped, and applied the approve.applied that results.
+		off, applied bool
 	}{
+		{name: "applied false turns the admin's off", admin: configfile.Review{ApproveFindings: review.SeverityP2, ApproveRisk: review.RiskLow, ApproveApplied: true},
+			doc: "review: { approve: { applied: false } }\n", findings: "p2", risk: "low"},
+		{name: "applied true cannot turn the admin's on, nor approval",
+			admin: configfile.Review{ApproveFindings: review.SeverityP2, ApproveRisk: review.RiskLow},
+			doc:   "review: { approve: { applied: true } }\n", findings: "p2", risk: "low", off: true,
+			dropped: `.kritika.yaml: review.approve.applied true was dropped; allowed: false, since the admin's is`},
 		{name: "a block whose only value is dropped keeps the admin's approval off",
 			admin: configfile.Review{ApproveFindings: review.SeverityP2, ApproveRisk: review.RiskLow},
 			doc:   "review: { approve: { findings: non } }\n", findings: "p2", risk: "low", off: true,
@@ -564,9 +574,9 @@ func TestMergeApproveCeilings(t *testing.T) {
 			}
 			r := m.Review
 			if r.Approve == tt.off || string(r.ApproveFindings) != tt.findings || string(r.ApproveRisk) != tt.risk ||
-				strings.Join(m.Dropped, "\n") != tt.dropped {
-				t.Fatalf("approve %v, findings %q, risk %q, dropped %q; want %v, %q, %q and %q",
-					r.Approve, r.ApproveFindings, r.ApproveRisk, m.Dropped, !tt.off, tt.findings, tt.risk, tt.dropped)
+				r.ApproveApplied != tt.applied || strings.Join(m.Dropped, "\n") != tt.dropped {
+				t.Fatalf("approve %v, findings %q, risk %q, applied %v, dropped %q; want %v, %q, %q, %v and %q", r.Approve,
+					r.ApproveFindings, r.ApproveRisk, r.ApproveApplied, m.Dropped, !tt.off, tt.findings, tt.risk, tt.applied, tt.dropped)
 			}
 		})
 	}

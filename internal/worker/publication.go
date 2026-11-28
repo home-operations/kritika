@@ -43,7 +43,8 @@ func (w *publicationWorker) resumePublication(ctx context.Context, job *river.Jo
 	p := &publishPhase{w: w, file: file, reviewID: saved.ReviewID, jobID: job.ID, logger: logger,
 		started: startedAt(saved.Payload, pickedUp),
 		pr: &pullRequest{id: saved.PullRequestID, repositoryID: saved.RepositoryID, repository: saved.Repository,
-			number: saved.Number, headSHA: saved.HeadSHA, authorIsBot: saved.AuthorIsBot, closed: saved.Closed}}
+			number: saved.Number, headSHA: saved.HeadSHA, authorIsBot: saved.AuthorIsBot, closed: saved.Closed,
+			headRef: saved.HeadRef, fork: saved.Fork, applied: saved.Applied}}
 	if job.Kind == jobs.QueuePrepare {
 		p.handoff = func(ctx context.Context, tx pgx.Tx) error {
 			return p.advance(ctx, tx, job, jobs.PublishArgs{ReviewArgs: job.Args, ReviewID: saved.ReviewID})

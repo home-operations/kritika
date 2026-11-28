@@ -348,9 +348,10 @@ func carryApproval(
 	}
 	// With no score carried the skip has no verdict to apply, unless the
 	// approval it stands on is one kritika must no longer give: the findings
-	// that stand are above the review.approve findings asked for now.
+	// that stand are above the review.approve findings asked for now, or
+	// kritika committed fixes to the pull request.
 	if carried == nil && open.Within(settings.Review.ApproveFindings) && scope != approvalOutOfScope &&
-		!settings.Confidence.RepoUnscored && len(own) == 0 {
+		!settings.Confidence.RepoUnscored && len(own) == 0 && !pr.applied.Any() {
 		return
 	}
 	p := &publishPhase{client: client, pr: pr, settings: settings, confidence: carried, ownChanged: own, logger: logger}

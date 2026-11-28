@@ -61,6 +61,7 @@ type publicationContext struct {
 	Unscored        bool
 	Unfinished      int
 	OwnChanged      []string `json:",omitempty"`
+	OwnPaths        []string `json:",omitempty"`
 	Started         time.Time
 }
 
@@ -121,7 +122,12 @@ func (p *publishPhase) snapshotContext() publicationContext {
 		Prior:     snapshotFindings(p.prior.findings),
 		Dismissed: p.prior.dismissed, Answered: p.answered, Resolved: snapshotFindings(p.resolved), HeldBack: p.heldBack,
 		Confidence: p.confidence, Unscored: p.unscored, Unfinished: p.unfinished,
-		OwnChanged: p.ownChanged, Started: p.started,
+		OwnChanged: p.ownChanged, OwnPaths: p.ownPaths, Started: p.started,
+	}
+	// A publication resumed from a snapshot has settings without the skills
+	// and the reviewers, so the paths it protects are the snapshot's.
+	if snapshot.OwnPaths == nil {
+		snapshot.OwnPaths = ownPaths(p.settings)
 	}
 	if p.agent != nil {
 		snapshot.Sources = p.agent.Sources
@@ -208,7 +214,7 @@ func (p *publishPhase) restore(payload json.RawMessage) (*publicationAnswer, err
 	p.prior = priorReview{id: s.PriorID, confidence: s.PriorConfidence, headSHA: s.PriorHead, diagram: s.PriorDiagram,
 		findings: restoreFindings(s.Prior), dismissed: s.Dismissed}
 	p.resolved, p.answered, p.heldBack = restoreFindings(s.Resolved), s.Answered, s.HeldBack
-	p.confidence, p.unscored, p.unfinished, p.ownChanged = s.Confidence, s.Unscored, s.Unfinished, s.OwnChanged
+	p.confidence, p.unscored, p.unfinished, p.ownChanged, p.ownPaths = s.Confidence, s.Unscored, s.Unfinished, s.OwnChanged, s.OwnPaths
 	p.reviewers = s.Reviewers
 	p.agent = &store.AgentRunRow{Sources: s.Sources}
 	if s.Agent != nil {

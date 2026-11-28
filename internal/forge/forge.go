@@ -146,6 +146,15 @@ func (p Permission) Valid() bool {
 	return false
 }
 
+// FileChange is the whole new content of the file at Path.
+type FileChange struct {
+	Path    string
+	Content []byte
+}
+
+// ErrCommitRefused is the forge answering that it made no commit.
+var ErrCommitRefused = errors.New("forge: the commit was refused")
+
 // ErrFileTooLarge is FileAt refusing a file over tuning's Forge.MaxFileBytes.
 var ErrFileTooLarge = errors.New("forge: file is over the size limit")
 
@@ -188,6 +197,14 @@ type Client interface {
 	// that is not a file there is an error wrapping fs.ErrNotExist, and a
 	// file over MaxFileBytes one wrapping ErrFileTooLarge.
 	FileAt(ctx context.Context, owner, repo, ref, path string) ([]byte, error)
+	// CommitFiles commits the new content of files as one commit on branch,
+	// whose parent is parent, and returns the commit's SHA. It commits
+	// nothing when the branch no longer points at parent. The commit's
+	// message is message. A commit that the forge answered it refused, as
+	// one on a branch that moved, is an error wrapping ErrCommitRefused: any
+	// other error leaves unknown whether the commit landed. A forge without
+	// the API returns ErrUnsupported.
+	CommitFiles(ctx context.Context, owner, repo, branch, parent, message string, files []FileChange) (string, error)
 	// Issue returns issue number of the repository. A number that names
 	// none is an error wrapping ErrNotFound.
 	Issue(ctx context.Context, owner, repo string, number int) (Issue, error)

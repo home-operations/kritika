@@ -12,7 +12,7 @@ type FileLayer struct {
 	Review    FileValue
 	Fallback  FileValue
 	// Defaults are the other configuration values that it writes: review
-	// effort, approve, fixes, incremental, diagram, the confidence model,
+	// effort, approve, fixes, apply, incremental, diagram, the confidence model,
 	// fallback, effort, threshold and gate, and limit, in that order, by
 	// their policy keys.
 	Defaults  []FileDefault
@@ -71,6 +71,7 @@ func (f *File) FileLayer() FileLayer {
 		{keyEffort, string(deref(d.Review.Effort)), d.Review.Effort != nil},
 		{keyApprove, deref(d.Review.Approve).String(), d.Review.Approve != nil},
 		{keyFixes, strconv.FormatBool(deref(d.Review.Fixes)), d.Review.Fixes != nil},
+		{keyApply, strconv.FormatBool(deref(d.Review.Apply)), d.Review.Apply != nil},
 		{keyIncremental, strconv.Itoa(deref(d.Review.Incremental)), d.Review.Incremental != nil},
 		{keyDiagram, strconv.FormatBool(deref(d.Review.Diagram)), d.Review.Diagram != nil},
 		{keyCost, strconv.FormatBool(deref(d.Review.Cost)), d.Review.Cost != nil},

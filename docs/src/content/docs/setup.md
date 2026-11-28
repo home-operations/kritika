@@ -36,20 +36,22 @@ In your GitHub account or organization's **Developer settings**, create a GitHub
 3. Give it the permissions below. Subscribe to the listed events.
 4. Generate a private key. Save the App's **client ID**.
 
-| Permission             | Access                                                                              |
-| ---------------------- | ----------------------------------------------------------------------------------- |
-| Contents               | Read-only. If you want the bot to resolve finding threads, read and write.          |
-| Metadata               | Read-only.                                                                          |
-| Pull requests          | Read and write.                                                                     |
-| Issues                 | Read-only. Read and write for reactions on pull requests and conversation comments. |
-| Commit statuses        | Read and write.                                                                     |
-| Members (organization) | Read-only, only for GitHub sign-in that uses organization role mappings.            |
+| Permission             | Access                                                                                                          |
+| ---------------------- | --------------------------------------------------------------------------------------------------------------- |
+| Contents               | Read-only. Read and write for the bot to resolve finding threads, or to apply suggested fixes (`review.apply`). |
+| Metadata               | Read-only.                                                                                                      |
+| Pull requests          | Read and write.                                                                                                 |
+| Issues                 | Read-only. Read and write for reactions on pull requests and conversation comments.                             |
+| Commit statuses        | Read and write.                                                                                                 |
+| Members (organization) | Read-only, only for GitHub sign-in that uses organization role mappings.                                        |
 
 Subscribe to **Pull request**, **Pull request review comment**,
 **Pull request review thread**, **Issue comment**, **Push** and **Repository**.
 Installation events arrive automatically.
 
-Contents write access also permits pushing code, although kritika does not push.
+Contents write access also permits pushing code. kritika pushes only to apply
+suggested fixes, where `review.apply` is on
+([applied fixes](/repository-config/#applied-fixes)).
 If you change permissions later, each installation must approve them.
 
 Unless you intend to serve several accounts, allow installation only on your
