@@ -309,6 +309,10 @@ type Client interface {
 	// PullRequest returns one pull request as it stands, open or closed. A
 	// missing one is an error wrapping ErrNotFound.
 	PullRequest(ctx context.Context, owner, repo string, number int) (OpenPullRequest, error)
+	// OpenPullRequestsFrom returns the numbers of the open pull requests
+	// whose head is branch of owner/repo, as they stand. A forge without the
+	// API returns ErrUnsupported.
+	OpenPullRequestsFrom(ctx context.Context, owner, repo, branch string) ([]int, error)
 }
 
 // Reactions the bot leaves on a pull request it reviews and on a mention it

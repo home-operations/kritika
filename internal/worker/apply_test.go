@@ -8,7 +8,6 @@ import (
 	"github.com/home-operations/kritika/internal/configfile"
 	"github.com/home-operations/kritika/internal/forge"
 	"github.com/home-operations/kritika/internal/review"
-	"github.com/home-operations/kritika/internal/store"
 )
 
 // TestApplicableFixes: only a finding of this review with an exact
@@ -59,6 +58,8 @@ func TestSplice(t *testing.T) {
 			want: "a\r\nB\nc\n", done: 1},
 		{name: "a fix that changes nothing in a file with mixed line endings", content: "a\r\nb\nc\n",
 			fixes: []review.Finding{{Line: 2, Replacement: "b"}}, want: "a\r\nb\nc\n"},
+		{name: "a range whose lines end each their own way", content: "a\r\nb\nc\n", fixes: []review.Finding{{Line: 1, EndLine: 2, Replacement: "A\nB"}},
+			want: "A\r\nB\nc\n", done: 1},
 		{name: "lines the file lacks", content: "a\n", fixes: []review.Finding{{Line: 2, Replacement: "B"}}, want: "a\n"},
 		{name: "a fix that changes nothing", content: "a\nb\n", fixes: []review.Finding{{Line: 2, Replacement: "b"}}, want: "a\nb\n"},
 	} {
@@ -106,22 +107,22 @@ func TestApplyFixesWithholds(t *testing.T) {
 	}
 }
 
-// TestHeldForFixes: a passing status of a head that kritika committed fixes
-// onto, or tried to, is pending. Any other status, or another head's, stands.
+// TestHeldForFixes: a passing status of a head that fixes go onto is
+// pending. A status that does not pass, or one of a head that no fixes go
+// onto, stands.
 func TestHeldForFixes(t *testing.T) {
-	pr := &pullRequest{applied: store.AppliedFixes{Onto: []string{"h"}}}
 	for _, tt := range []struct {
 		name      string
-		head      string
+		held      bool
 		state     forge.StatusState
 		wantState forge.StatusState
 	}{
-		{name: "a pass of a head fixes go onto", head: "h", state: forge.StatusSuccess, wantState: forge.StatusPending},
-		{name: "a failure of a head fixes go onto", head: "h", state: forge.StatusFailure, wantState: forge.StatusFailure},
-		{name: "a pass of another head", head: "k", state: forge.StatusSuccess, wantState: forge.StatusSuccess},
+		{name: "a pass of a head fixes go onto", held: true, state: forge.StatusSuccess, wantState: forge.StatusPending},
+		{name: "a failure of a head fixes go onto", held: true, state: forge.StatusFailure, wantState: forge.StatusFailure},
+		{name: "a pass of another head", state: forge.StatusSuccess, wantState: forge.StatusSuccess},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			if state, _ := heldForFixes(pr, tt.head, tt.state, "no findings"); state != tt.wantState {
+			if state, _ := heldForFixes(tt.held, tt.state, "no findings"); state != tt.wantState {
 				t.Fatalf("state = %s, want %s", state, tt.wantState)
 			}
 		})

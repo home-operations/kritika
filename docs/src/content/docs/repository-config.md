@@ -154,7 +154,8 @@ the commit, the suggestions stay comments and the summary says why. If
 kritika cannot tell whether its commit landed, it counts the commit as made.
 kritika never gives a passing status to a head that it committed fixes onto,
 or tried to: the status stays pending, so that head cannot merge without the
-fixes. Run the review again to settle it. Only
+fixes. To settle it, ask for a review of that head again. If the branch still
+points at the head, no commit landed, and the hold ends. Only
 GitHub applies fixes. The GitHub App needs Contents write access
 ([setup](/setup/)). The commit starts a review of its own, which counts
 toward `trigger.limit`.

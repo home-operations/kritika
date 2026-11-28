@@ -3,6 +3,7 @@
 package worker
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -18,6 +19,7 @@ import (
 	"github.com/home-operations/kritika/internal/configfile/configfiletest"
 	"github.com/home-operations/kritika/internal/forge"
 	"github.com/home-operations/kritika/internal/ingest"
+	"github.com/home-operations/kritika/internal/jobs"
 	"github.com/home-operations/kritika/internal/review"
 	"github.com/home-operations/kritika/internal/store"
 	"github.com/home-operations/kritika/internal/store/storetest"
@@ -31,9 +33,15 @@ type applyForge struct {
 	forge.Client
 	commitErr, tipErr, dismissErr error
 	tip, otherSubject             string
-	commits                       []forge.FileChange
-	branch, parent                string
-	dismissed                     int
+	// closed is the pull request closed on the forge, and liveHead its head
+	// there, "head" unless set.
+	closed   bool
+	liveHead string
+	// branchPRs are the open pull requests from the branch, on the forge.
+	branchPRs      []int
+	commits        []forge.FileChange
+	branch, parent string
+	dismissed      int
 }
 
 func (f *applyForge) FileAt(context.Context, string, string, string, string) ([]byte, error) {
@@ -57,6 +65,19 @@ func (f *applyForge) CommitFiles(_ context.Context, _, _, branch, parent, _ stri
 	}
 	f.commits = append(f.commits, files...)
 	return "c0ffee", nil
+}
+
+func (f *applyForge) PullRequest(context.Context, string, string, int) (forge.OpenPullRequest, error) {
+	pr := forge.OpenPullRequest{}
+	pr.State, pr.HeadSHA = "open", cmp.Or(f.liveHead, "head")
+	if f.closed {
+		pr.State = "closed"
+	}
+	return pr, nil
+}
+
+func (f *applyForge) OpenPullRequestsFrom(context.Context, string, string, string) ([]int, error) {
+	return f.branchPRs, nil
 }
 
 func (f *applyForge) BranchTip(context.Context, string, string, string) (string, string, error) {
@@ -151,7 +172,7 @@ func TestApplyFixes(t *testing.T) {
 		}); err != nil {
 			t.Fatal(err)
 		}
-		own := h.phase(4244, &applyForge{})
+		own := h.phase(4244, &applyForge{liveHead: "c0ffee"})
 		if applied, note := own.applyFixes(ctx, applyFindings); applied ||
 			note != "no suggested fixes were applied: the head is kritika's own commit of suggested fixes" {
 			t.Fatalf("on kritika's own commit: applyFixes = %v, %q", applied, note)
@@ -250,12 +271,57 @@ func TestApplyFixesLiveState(t *testing.T) {
 	})
 
 	t.Run("a branch that another open pull request shares", func(t *testing.T) {
-		h.openOn(4258, "shared")
-		h.openOn(4259, "shared")
-		f := &applyForge{}
+		h.open(4258)
+		f := &applyForge{branchPRs: []int{4258, 4259}}
 		if applied, note := h.phase(4258, f).applyFixes(ctx, applyFindings); applied ||
 			note != "suggested fixes are not applied: another open pull request has the same branch" || len(f.commits) != 0 || f.dismissed != 0 {
 			t.Fatalf("applyFixes = %v, %q with %d commit(s), %d dismissal(s)", applied, note, len(f.commits), f.dismissed)
 		}
 	})
+
+	t.Run("a pull request the forge says is closed", func(t *testing.T) {
+		h.open(4260)
+		f := &applyForge{closed: true}
+		if applied, note := h.phase(4260, f).applyFixes(ctx, applyFindings); applied || note != "" || len(f.commits) != 0 || f.dismissed != 0 {
+			t.Fatalf("applyFixes = %v, %q with %d commit(s), %d dismissal(s)", applied, note, len(f.commits), f.dismissed)
+		}
+	})
+}
+
+// TestSettleFixes: a review someone asked for settles fixes held on its
+// head. A branch still at the head takes the head back. kritika's commit at
+// the tip is recorded. A review that runs by itself settles nothing.
+func TestSettleFixes(t *testing.T) {
+	ctx, h := t.Context(), newApplyHarness(t)
+	for _, tt := range []struct {
+		name    string
+		number  int
+		trigger string
+		tip     string
+		onto    []string
+		made    []string
+	}{
+		{name: "a branch still at the head", number: 4261, trigger: jobs.TriggerManual, tip: "head"},
+		{name: "kritika's commit at the tip", number: 4262, trigger: jobs.TriggerManual, tip: "c0ffee",
+			onto: []string{"head"}, made: []string{"c0ffee"}},
+		{name: "a review that runs by itself", number: 4263, trigger: jobs.TriggerSynchronize, tip: "head",
+			onto: []string{"head"}},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			h.openOn(tt.number, fmt.Sprintf("settle-%d", tt.number))
+			pr := h.load(tt.number)
+			if err := h.st.WithAccount(ctx, h.account.ID(), func(tx pgx.Tx) error {
+				return store.RecordAppliedOnto(ctx, tx, pr.id, "head")
+			}); err != nil {
+				t.Fatal(err)
+			}
+			p := h.phase(tt.number, &applyForge{tip: tt.tip})
+			p.trigger = tt.trigger
+			p.settleFixes(ctx)
+			got := h.load(tt.number).applied
+			if !slices.Equal(got.Onto, tt.onto) && len(got.Onto)+len(tt.onto) > 0 || !slices.Equal(got.Commits, tt.made) && len(got.Commits)+len(tt.made) > 0 {
+				t.Fatalf("applied = %+v, want onto %v and commits %v", got, tt.onto, tt.made)
+			}
+		})
+	}
 }

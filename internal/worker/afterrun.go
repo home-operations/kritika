@@ -83,10 +83,11 @@ func (w *Review) afterRun(
 			owner, repo := pr.ownerRepo()
 			// Under the lock, the fixes as they stand decide whether the
 			// status can pass (heldForFixes).
-			if err := w.reloadApplied(ctx, args.AccountID, pr); err != nil {
+			held, err := w.headHeld(ctx, args.AccountID, pr.repositoryID, args.HeadSHA)
+			if err != nil {
 				return err
 			}
-			state, desc := heldForFixes(pr, args.HeadSHA, state, desc)
+			state, desc := heldForFixes(held, state, desc)
 			if err := client.SetStatus(ctx, owner, repo, args.HeadSHA, state, "kritika: "+desc); err != nil {
 				logger.Warn("commit status not set", "error", err)
 			}

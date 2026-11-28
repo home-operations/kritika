@@ -79,3 +79,17 @@ func TestCommitFiles(t *testing.T) {
 		}
 	})
 }
+
+// TestOpenPullRequestsFrom: the open pull requests of a branch are read by
+// the branch's owner and name.
+func TestOpenPullRequestsFrom(t *testing.T) {
+	f, c := newFakeAPI(t)
+	f.reply("GET /api/v3/repos/o/r/pulls", 200, `[{"number":7},{"number":9}]`)
+	got, err := c.OpenPullRequestsFrom(t.Context(), "o", "r", "feature")
+	if err != nil || len(got) != 2 || got[0] != 7 || got[1] != 9 {
+		t.Fatalf("OpenPullRequestsFrom = %v, %v", got, err)
+	}
+	if !f.saw("GET /api/v3/repos/o/r/pulls?head=o%3Afeature&per_page=100&state=open") {
+		t.Fatalf("requests = %v", f.requests)
+	}
+}

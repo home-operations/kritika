@@ -382,6 +382,12 @@ func (b *boundedFile) Write(p []byte) (int, error) {
 	return len(p), nil
 }
 
+// OpenPullRequestsFrom implements forge.Client. Applying suggested fixes,
+// its one caller, is not built for GitLab yet.
+func (c *Client) OpenPullRequestsFrom(context.Context, string, string, string) ([]int, error) {
+	return nil, forge.ErrUnsupported
+}
+
 // CommitFiles implements forge.Client. Applying suggested fixes is not
 // built for GitLab yet.
 func (c *Client) CommitFiles(context.Context, string, string, string, string, string, []forge.FileChange) (string, error) {

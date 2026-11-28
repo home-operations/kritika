@@ -231,7 +231,7 @@ func (c *Client) StackBelow(ctx context.Context, owner, repo string, number int)
 			if pr.Number == number {
 				return below, nil
 			}
-			below = append(below, forge.StackEntry{Number: pr.Number, Merged: pr.MergedAt != nil, Open: pr.State == "open"})
+			below = append(below, forge.StackEntry{Number: pr.Number, Merged: pr.MergedAt != nil, Open: pr.State == stateOpen})
 		}
 	}
 	return nil, nil
@@ -665,7 +665,7 @@ func inlineComment(cm *gh.PullRequestComment) forge.Comment {
 // time server-side, so the walk stops at the first page item older than
 // since.
 func (c *Client) ListOpenPullRequests(ctx context.Context, owner, repo string, since time.Time) ([]forge.OpenPullRequest, error) {
-	opts := &gh.PullRequestListOptions{State: "open", Sort: "updated", Direction: "desc", PerPage: perPage}
+	opts := &gh.PullRequestListOptions{State: stateOpen, Sort: "updated", Direction: "desc", PerPage: perPage}
 	var out []forge.OpenPullRequest
 	for pr, err := range c.api.PullRequests.ListIter(ctx, owner, repo, opts) {
 		if err != nil {

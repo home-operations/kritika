@@ -8,6 +8,8 @@ import (
 	"slices"
 	"strings"
 
+	gh "github.com/google/go-github/v93/github"
+
 	"github.com/home-operations/kritika/internal/forge"
 )
 
@@ -70,4 +72,23 @@ func (c *Client) CommitFiles(
 		return "", fmt.Errorf("github: commit to %s of %s/%s: no commit in the response", branch, owner, repo)
 	}
 	return out.CreateCommitOnBranch.Commit.OID, nil
+}
+
+// stateOpen is GitHub's state of an open pull request.
+const stateOpen = "open"
+
+// OpenPullRequestsFrom implements forge.Client. Two pull requests are enough
+// to tell a branch that more than one shares, so it reads one page.
+func (c *Client) OpenPullRequestsFrom(ctx context.Context, owner, repo, branch string) ([]int, error) {
+	prs, _, err := c.api.PullRequests.List(ctx, owner, repo, &gh.PullRequestListOptions{
+		State: stateOpen, Head: owner + ":" + branch, PerPage: perPage,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("github: open pull requests from %s of %s/%s: %w", branch, owner, repo, err)
+	}
+	numbers := make([]int, len(prs))
+	for i, pr := range prs {
+		numbers[i] = pr.GetNumber()
+	}
+	return numbers, nil
 }

@@ -524,10 +524,11 @@ func (p *publishPhase) writeBack(
 
 	// Under the lock, the fixes as they stand decide whether the status can
 	// pass (heldForFixes).
-	if err := p.w.reloadApplied(ctx, p.account.ID(), p.pr); err != nil {
-		return 0, nil, fmt.Errorf("worker: read the applied fixes: %w", err)
+	held, err := p.w.headHeld(ctx, p.account.ID(), p.pr.repositoryID, p.pr.headSHA)
+	if err != nil {
+		return 0, nil, fmt.Errorf("worker: read the fixes on the head: %w", err)
 	}
-	ids, err := p.postInlineAndStatus(ctx, inline, counts.Total())
+	ids, err := p.postInlineAndStatus(ctx, inline, counts.Total(), held)
 	switch {
 	case ids == nil:
 		p.logger.Warn("inline review not posted", "error", err)

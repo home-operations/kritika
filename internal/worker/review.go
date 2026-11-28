@@ -330,12 +330,14 @@ type earlyEnd struct {
 // (heldForFixes). One that cannot pass needs neither.
 func (w *Review) setEndStatus(ctx context.Context, e earlyEnd, state forge.StatusState, desc string) error {
 	write := func(ctx context.Context) error {
+		held := false
 		if state == forge.StatusSuccess {
-			if err := w.reloadApplied(ctx, e.args.AccountID, e.pr); err != nil {
+			var err error
+			if held, err = w.headHeld(ctx, e.args.AccountID, e.pr.repositoryID, e.args.HeadSHA); err != nil {
 				return err
 			}
 		}
-		state, desc := heldForFixes(e.pr, e.args.HeadSHA, state, desc)
+		state, desc := heldForFixes(held, state, desc)
 		return e.client.SetStatus(ctx, e.owner, e.repo, e.args.HeadSHA, state, desc)
 	}
 	if state != forge.StatusSuccess || e.locked {
