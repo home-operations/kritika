@@ -381,7 +381,7 @@
       "type": "object",
       "description": "The tools that the repository's reviews can run, over the image's commands, each with the tag of the release to run. A tool is a package of the aqua registry (https://github.com/aquaproj/aqua-registry), named aqua:<package>, such as aqua:BurntSushi/ripgrep. Or it is a project on GitHub whose release carries a packslip (https://packslip.dev), named packslip:github.com/<owner>/<repo>, such as packslip:github.com/home-operations/flate. A tool installs on its first use. For an aqua registry package, the runner first makes sure that the download matches the digest GitHub keeps of the release's asset, else the checksum file that the registry names. Only packages that download a release's asset or a file at a URL are offered. A package that builds from source is not offered. A package is also not offered when nothing published apart from its download gives a checksum for that download. For a packslip project, the runner makes sure that a workflow of the project's repository signed the packslip, and that the download matches the size and the digest that the packslip signs.",
       "propertyNames": {
-        "pattern": "^(aqua:[A-Za-z0-9][A-Za-z0-9._~-]*(/[A-Za-z0-9~][A-Za-z0-9._~-]*)+|packslip:github\\.com/[A-Za-z0-9][A-Za-z0-9-]*(/\\.?[A-Za-z0-9_~-][A-Za-z0-9._~-]*)+)$"
+        "pattern": "^(aqua:[A-Za-z0-9][A-Za-z0-9._~-]*(/[A-Za-z0-9~][A-Za-z0-9._~-]*)+|packslip:github\\.com/[A-Za-z0-9][A-Za-z0-9-]*(/(\\.?[A-Za-z0-9_~-][A-Za-z0-9._~-]*|\\.\\.[A-Za-z0-9._~-]+))+)$"
       },
       "additionalProperties": { "$ref": "#/$defs/toolVersion" }
     },
@@ -401,7 +401,7 @@
   "$defs": {
     "toolVersion": {
       "type": "string",
-      "pattern": "^(?=[^0-9]*[0-9])[A-Za-z0-9][A-Za-z0-9._+/@-]*$",
+      "pattern": "^(?=[^0-9]*[0-9])[A-Za-z0-9_][A-Za-z0-9._+/@-]*$",
       "description": "The tag of the release to run, such as v0.6.5, kustomize/v5.8.3 or buildifier@v6.4.0. A word with no digit, such as latest, is refused: a download URL that takes it reads as whatever is newest."
     },
     "condition": {

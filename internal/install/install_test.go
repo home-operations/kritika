@@ -119,6 +119,9 @@ func TestUnpackFormats(t *testing.T) {
 func TestUnpackZipBackslashes(t *testing.T) {
 	var buf bytes.Buffer
 	zw := zip.NewWriter(&buf)
+	if _, err := zw.Create(`tool-1\`); err != nil {
+		t.Fatal(err)
+	}
 	w, err := zw.Create(`tool-1\bin\tool`)
 	if err != nil {
 		t.Fatal(err)

@@ -91,7 +91,9 @@ type download struct {
 // newRepoTools resolves tools, the repository's, to install under home: an
 // aqua registry package in the registry that the run's gateway at gatewayURL
 // keeps, read with the run's gatewayToken, and a project by the packslip
-// that its release carries. env is the commands' environment, through whose
+// that its release carries. A registry that cannot be read leaves its
+// packages not offered, and the projects resolve all the same. env is the
+// commands' environment, through whose
 // proxy, the gateway, a tool's download reaches its host. cacheLocked says
 // the gateway keeps a checked download, which a tool's then goes through
 // first. credentialed names the commands that run with one of the run's
@@ -112,20 +114,26 @@ func newRepoTools(
 	r.installer = &aqua.Installer{Client: r.direct, APIURL: githubAPI, Token: token, Logger: logger}
 	names := slices.Sorted(maps.Keys(tools))
 	var registry *aqua.Registry
+	var registryErr error
 	if slices.ContainsFunc(names, func(name string) bool { return strings.HasPrefix(name, repoconfig.AquaPrefix) }) {
-		registry, err = within(ctx, func(ctx context.Context) (*aqua.Registry, error) {
+		registry, registryErr = within(ctx, func(ctx context.Context) (*aqua.Registry, error) {
 			return fetchRegistry(ctx, gatewayURL, gatewayToken)
 		})
-		if err != nil {
-			return nil, nil, fmt.Errorf("runner: %w", err)
-		}
 	}
+	// Every packslip lookup shares one Runner.InstallTimeout, so releases
+	// that stall hold the review's start up once, not once each.
+	lookups, cancel := context.WithTimeout(ctx, tuning.Get().Runner.InstallTimeout)
+	defer cancel()
 	for i, name := range names {
 		t := &repoTool{name: name, version: tools[name], dir: filepath.Join(home, "tools", strconv.Itoa(i))}
 		var files []install.File
-		if project, ok := strings.CutPrefix(name, repoconfig.PackslipPrefix); ok {
-			files, err = r.packslip(ctx, t, project)
-		} else {
+		project, bySlip := strings.CutPrefix(name, repoconfig.PackslipPrefix)
+		switch {
+		case bySlip:
+			files, err = r.packslip(lookups, t, project)
+		case registryErr != nil:
+			err = registryErr
+		default:
 			files, err = r.aqua(t, registry)
 		}
 		switch {
@@ -177,14 +185,11 @@ func (r *repoTools) aqua(t *repoTool, registry *aqua.Registry) ([]install.File, 
 // packslip resolves t, the release of project that t's version tags, by the
 // packslip that the release carries, and returns its commands. That takes
 // the GitHub API's account of the release and the packslip itself: a tool's
-// commands are in no registry, only in what its release signs. The lookup
-// has Runner.InstallTimeout of its own.
+// commands are in no registry, only in what its release signs.
 func (r *repoTools) packslip(ctx context.Context, t *repoTool, project string) ([]install.File, error) {
 	source := &packslip.Source{Client: r.direct, APIURL: r.installer.APIURL, Token: r.installer.Token}
 	platform := packslip.Platform{OS: runtime.GOOS, Arch: runtime.GOARCH, LibC: libc()}
-	pkg, err := within(ctx, func(ctx context.Context) (*packslip.Package, error) {
-		return resolvePackslip(ctx, source, project, t.version, platform)
-	})
+	pkg, err := resolvePackslip(ctx, source, project, t.version, platform)
 	if err != nil {
 		return nil, err
 	}

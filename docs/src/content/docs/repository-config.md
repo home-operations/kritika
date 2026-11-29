@@ -852,6 +852,13 @@ makes sure of the following:
 - The packslip names its signer as the signing certificate does.
 - The packslip is of the project, and of the version that the tag names.
 
+The runner reads the packslip through the gateway, before any tool call.
+So the release's host needs the admin's `egress.allow` permission
+([runner tools](/security/#runner-tools)), as it does for the download. For
+a GitHub release, that host is `release-assets.githubusercontent.com`. If a
+packslip names a download on another host, that host needs the permission
+too.
+
 The tag must name a version as the packslip specification reads tags. That
 is the version, with or without a leading `v`, and with or without the
 name of the repository or of the tool before it. Examples are `v0.8.1`,
@@ -868,10 +875,11 @@ kritika does not read a signed list of withdrawn releases, and it does not
 check what a packslip says the host must provide. The runner's log names
 those requirements.
 
+A project that is not on GitHub fails the file, as a version with no digit
+does. That is a project on GitLab, or one named after its own domain.
+
 These are not offered, and the review's summary says why:
 
-- A project that is not on GitHub: one on GitLab, or one named after its
-  own domain
 - A release that carries no packslip of the project, or whose packslip
   fails a check above
 - A tag that names no version, or another version than the packslip signs

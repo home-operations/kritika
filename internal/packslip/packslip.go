@@ -149,7 +149,11 @@ func (s *Source) statement(ctx context.Context, p project, tag string, assets []
 	for _, name := range names {
 		data, err := install.Get(ctx, s.Client, install.ReleaseURL(p.owner, p.repo, tag, name), nil, int64(tuning.Get().Aqua.MaxSignatureBytes))
 		if err != nil {
-			return nil, fmt.Errorf("packslip %s: %w", name, err)
+			if ctx.Err() != nil {
+				return nil, ctx.Err()
+			}
+			errs = append(errs, fmt.Errorf("%s: %w", name, err))
+			continue
 		}
 		st, err := verify(data, p)
 		if err == nil {

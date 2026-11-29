@@ -58,6 +58,8 @@ func TestParseTools_Valid(t *testing.T) {
   packslip:github.com/oxc-project/oxc/oxlint: oxlint_v1.0.0
   packslip:github.com/bazelbuild/buildtools/buildifier: buildifier@v6.4.0
   packslip:github.com/acme/.github: v1.0.0
+  packslip:github.com/acme/tool/_cli: _cli@v1.2.3
+  packslip:github.com/acme/tool/..cli: v1.0.0
 `
 	f, err := Parse([]byte(doc))
 	if err != nil {
@@ -73,6 +75,8 @@ func TestParseTools_Valid(t *testing.T) {
 		"packslip:github.com/oxc-project/oxc/oxlint":           "oxlint_v1.0.0",
 		"packslip:github.com/bazelbuild/buildtools/buildifier": "buildifier@v6.4.0",
 		"packslip:github.com/acme/.github":                     "v1.0.0",
+		"packslip:github.com/acme/tool/_cli":                   "_cli@v1.2.3",
+		"packslip:github.com/acme/tool/..cli":                  "v1.0.0",
 	}
 	if !reflect.DeepEqual(f.Tools, want) {
 		t.Fatalf("tools = %#v", f.Tools)
@@ -139,6 +143,7 @@ func TestToolNamesMatchSchema(t *testing.T) {
 		"aqua:cli/cli", "aqua:apple/pkl-go/pkl-gen-go", "aqua:flate", "aqua:acme/../tool", "aqua:cli/cli@v2", "helm", "github:acme/tool",
 		"packslip:github.com/acme/tool", "packslip:github.com/acme/tool/crates/cli", "packslip:github.com/acme/.github",
 		"packslip:github.com/acme/tool/.", "packslip:github.com/acme/tool/..", "packslip:github.com/acme/tool/../other",
+		"packslip:github.com/acme/tool/..cli", "packslip:github.com/acme/tool/...", "packslip:github.com/acme/tool/_cli",
 		"packslip:github.com/acme/./tool", "packslip:github.com/acme", "packslip:github.com/acme/", "packslip:gitlab.com/acme/tool",
 		"packslip:acme/tool", "packslip:github.com/acme/tool@v1", "packslip:https://github.com/acme/tool",
 	} {

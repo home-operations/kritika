@@ -327,13 +327,14 @@ func (u *unpacker) zip(file string) error {
 	for _, f := range zr.File {
 		// A zip made by Windows' own tools can separate an entry's
 		// directories with backslashes, where the zip format has slashes.
-		name, err := u.clean(strings.ReplaceAll(f.Name, `\`, "/"))
+		entry := strings.ReplaceAll(f.Name, `\`, "/")
+		name, err := u.clean(entry)
 		if err != nil {
 			return err
 		}
 		mode := f.Mode()
 		switch {
-		case mode.IsDir():
+		case mode.IsDir() || strings.HasSuffix(entry, "/"):
 			err = u.dir(name)
 		case mode&fs.ModeSymlink != 0:
 			err = u.zipSymlink(name, f)

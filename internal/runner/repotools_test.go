@@ -271,6 +271,51 @@ func TestRepoToolsPackslip(t *testing.T) {
 	}
 }
 
+// TestRepoToolsSourcesApart: a registry that cannot be read takes the aqua
+// registry's packages with it and no project's. Lookups of projects that
+// stall share one Runner.InstallTimeout, so the review starts after one of
+// them, not after one for each.
+func TestRepoToolsSourcesApart(t *testing.T) {
+	tuning.Override(t, func(v *tuning.Values) { v.Runner.InstallTimeout = 200 * time.Millisecond })
+	fetch, resolve := fetchRegistry, resolvePackslip
+	t.Cleanup(func() { fetchRegistry, resolvePackslip = fetch, resolve })
+	fetchRegistry = func(context.Context, string, string) (*aqua.Registry, error) {
+		return nil, errors.New("aqua: registry: 503 Service Unavailable")
+	}
+	resolvePackslip = func(ctx context.Context, _ *packslip.Source, project, tag string, _ packslip.Platform) (*packslip.Package, error) {
+		if project != "github.com/acme/a-tool" {
+			<-ctx.Done()
+			return nil, fmt.Errorf("packslip: %s@%s: %w", project, tag, ctx.Err())
+		}
+		return &packslip.Package{Project: project, Tag: tag,
+			Asset: "a-tool", Format: install.FormatRaw, Files: []install.File{{Name: "a-tool", Src: "a-tool"}}}, nil
+	}
+	tools := repoconfig.Tools{
+		"aqua:acme/repo-tool": "v1.0.0", "packslip:github.com/acme/a-tool": "v1.0.0",
+		"packslip:github.com/acme/stalled-1": "v1.0.0", "packslip:github.com/acme/stalled-2": "v1.0.0", "packslip:github.com/acme/stalled-3": "v1.0.0",
+	}
+	started := time.Now()
+	r, notes, err := newRepoTools(t.Context(), tools, testGateway, "run-token", t.TempDir(), nil, false, nil, "", slog.New(slog.DiscardHandler))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if elapsed := time.Since(started); elapsed > 500*time.Millisecond {
+		t.Errorf("three stalled lookups took %s, want the one timeout they share", elapsed)
+	}
+	if got := slices.Sorted(maps.Keys(r.offered())); !slices.Equal(got, []string{"a-tool"}) {
+		t.Errorf("offered = %v", got)
+	}
+	want := []string{
+		"tools: aqua:acme/repo-tool not offered: aqua: registry: 503 Service Unavailable",
+		"tools: packslip:github.com/acme/stalled-1 not offered: packslip: github.com/acme/stalled-1@v1.0.0: context deadline exceeded",
+		"tools: packslip:github.com/acme/stalled-2 not offered: packslip: github.com/acme/stalled-2@v1.0.0: context deadline exceeded",
+		"tools: packslip:github.com/acme/stalled-3 not offered: packslip: github.com/acme/stalled-3@v1.0.0: context deadline exceeded",
+	}
+	if !slices.Equal(notes, want) {
+		t.Errorf("notes = %q, want %q", notes, want)
+	}
+}
+
 // TestRepoToolsBroken: an install after which home cannot be made
 // read-only again fails, so the command it was for does not run, and no
 // later command runs.

@@ -214,6 +214,9 @@ func TestResolve(t *testing.T) {
 		"/repos/home-operations/flate/releases/tags/v0.8.0":           assets("packslip.sigstore.json"),
 		downloads + "v0.8.0/packslip.sigstore.json":                   bundle,
 		"/repos/home-operations/flate/releases/tags/v0.7.0":           assets("flate_0.7.0_linux_amd64.tar.gz"),
+		"/repos/home-operations/flate/releases/tags/0.8.1":            assets("packslip.gone.sigstore.json", "packslip.moved.sigstore.json"),
+		downloads + "0.8.1/packslip.moved.sigstore.json":              bundle,
+		"/repos/home-operations/flate/releases/tags/v0.6.0":           assets("packslip.gone.sigstore.json"),
 		"/repos/acme/flate/releases/tags/v0.8.1":                      assets("packslip.sigstore.json"),
 		"/acme/flate/releases/download/v0.8.1/packslip.sigstore.json": bundle,
 	})
@@ -241,6 +244,11 @@ func TestResolve(t *testing.T) {
 		if pkg, err := src.Resolve(t.Context(), flate, flateTag, linux); err != nil || pkg.Size != 28701243 || pkg.Sum.Hex != digest {
 			t.Errorf("the download the packslip signs = %+v, %v", pkg, err)
 		}
+		// A packslip that cannot be fetched does not hide the project's own
+		// under another name.
+		if pkg, err := src.Resolve(t.Context(), flate, "0.8.1", linux); err != nil || pkg.Version != "0.8.1" {
+			t.Errorf("a release whose first packslip is gone resolved %+v, %v", pkg, err)
+		}
 		if n := requests[downloads+"v0.8.1/packslip.cli.sigstore.json"]; n != 0 {
 			t.Errorf("another tool's packslip was read %d times, though the project's own is named first", n)
 		}
@@ -254,6 +262,7 @@ func TestResolve(t *testing.T) {
 	}{
 		{"a tag of another version", flate, "v0.8.0", linux, nil, "signs version 0.8.1, not the 0.8.0"},
 		{"a release without a packslip", flate, "v0.7.0", linux, ErrUnsupported, "has no packslip"},
+		{"a release whose packslip cannot be fetched", flate, "v0.6.0", linux, install.ErrNotFound, "packslip.gone.sigstore.json"},
 		{"no release", flate, "v9.9.9", linux, nil, "has no release tagged v9.9.9"},
 		{"a tag that names no version", flate, "nightly-1", linux, ErrUnsupported, "names no version"},
 		{"a platform it has no download for", flate, flateTag, Platform{OS: "freebsd", Arch: "amd64"}, ErrUnsupported, "freebsd/amd64"},
