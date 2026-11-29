@@ -51,8 +51,6 @@ type Sum struct {
 type Package struct {
 	// Asset is the download's file name, and URL where it is.
 	Asset, URL string
-	// Size is the download's length in bytes, 0 when its source gives none.
-	Size int64
 	// Format is how the download is packed: FormatRaw for the executable
 	// itself, else one of the archive or compression formats Unpack reads.
 	Format string
@@ -69,8 +67,8 @@ type File struct {
 }
 
 // Install downloads p with client. Before it unpacks anything of p, it makes
-// sure that the download matches sum and p's Size, and that check, when set,
-// passes the download at file, whose SHA-256 is digest. It unpacks p into
+// sure that the download matches sum, and that check, when set, passes the
+// download at file, whose SHA-256 is digest. It unpacks p into
 // dir, which must not exist. The download and the unpacking are kept beside
 // dir until the package is whole, so dir is the package or nothing. It
 // returns where the package's commands are, by name.
@@ -197,8 +195,8 @@ func request(ctx context.Context, client *http.Client, url string, header http.H
 }
 
 // fetch writes p's download to w, at most tuning's Aqua.MaxDownloadBytes of
-// it. It makes sure that the body matches sum and p's Size, and returns its
-// SHA-256, which a signature is of.
+// it. It makes sure that the body matches sum, and returns its SHA-256, which
+// a signature is of.
 func fetch(ctx context.Context, client *http.Client, p Package, sum Sum, w io.Writer) ([]byte, error) {
 	h, err := hasher(sum.Algorithm)
 	if err != nil {
@@ -217,8 +215,6 @@ func fetch(ctx context.Context, client *http.Client, p Package, sum Sum, w io.Wr
 		return nil, fmt.Errorf("%s: %w", p.URL, err)
 	case n > limit:
 		return nil, fmt.Errorf("%s: over %d bytes", p.URL, limit)
-	case p.Size != 0 && n != p.Size:
-		return nil, fmt.Errorf("%s: %w: %d bytes, want %d", p.URL, ErrChecksum, n, p.Size)
 	}
 	if got := hex.EncodeToString(h.Sum(nil)); got != sum.Hex {
 		return nil, fmt.Errorf("%s: %w: %s %s, want %s", p.URL, ErrChecksum, sum.Algorithm, got, sum.Hex)

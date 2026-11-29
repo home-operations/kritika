@@ -13,6 +13,7 @@ import (
 	"fmt"
 	"net/http"
 	neturl "net/url"
+	"os"
 	"path"
 	"regexp"
 	"slices"
@@ -52,7 +53,10 @@ type Package struct {
 	// version that the packslip signs for it.
 	Project, Tag, Version string
 	install.Package
-	Sum install.Sum
+	// Sum and Size are the digest and the length in bytes that the packslip
+	// signs for the download.
+	Sum  install.Sum
+	Size int64
 	// Requires is what the packslip says the host must provide for the
 	// commands to start, which the runner does not check. It is "" when the
 	// packslip names nothing.
@@ -97,7 +101,7 @@ func (s *Source) Resolve(ctx context.Context, name, tag string, host Platform) (
 	if err != nil {
 		return fail(fmt.Errorf("%w: %w for %s/%s", ErrUnsupported, err, host.OS, host.Arch))
 	}
-	pkg := &Package{Project: name, Tag: tag, Version: version, Requires: requires(a.Requires)}
+	pkg := &Package{Project: name, Tag: tag, Version: version, Size: a.Size, Requires: requires(a.Requires)}
 	if pkg.Package, err = download(p, tag, a); err != nil {
 		return fail(fmt.Errorf("%w: %w", ErrUnsupported, err))
 	}
@@ -110,7 +114,16 @@ func (s *Source) Resolve(ctx context.Context, name, tag string, host Platform) (
 // size and the digest that the packslip signs for it, and unpacks it into
 // dir, which must not exist. It returns where p's commands are, by name.
 func (p *Package) Install(ctx context.Context, client *http.Client, dir string) (map[string]string, error) {
-	commands, err := install.Install(ctx, client, p.Package, p.Sum, dir, nil)
+	commands, err := install.Install(ctx, client, p.Package, p.Sum, dir, func(_ []byte, file string) error {
+		info, err := os.Stat(file)
+		if err != nil {
+			return err
+		}
+		if info.Size() != p.Size {
+			return fmt.Errorf("the download is %d bytes, and its packslip signs %d", info.Size(), p.Size)
+		}
+		return nil
+	})
 	if err != nil {
 		return nil, fmt.Errorf("packslip: %s: %w", p.Project, err)
 	}
@@ -156,7 +169,7 @@ func (s *Source) statement(ctx context.Context, p project, tag string, assets []
 // the URL that the packslip signs for it, else the release's asset of its
 // name.
 func download(p project, tag string, a *spec.Artifact) (install.Package, error) {
-	pkg := install.Package{Asset: a.Name, URL: a.URL, Size: a.Size, Format: a.Format}
+	pkg := install.Package{Asset: a.Name, URL: a.URL, Format: a.Format}
 	if a.Name != path.Base(a.Name) || a.Name == "." || a.Name == ".." {
 		return pkg, fmt.Errorf("its download %q is not a file name", a.Name)
 	}

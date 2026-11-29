@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -229,7 +230,7 @@ func TestResolve(t *testing.T) {
 				t.Fatal(err)
 			}
 			want := install.Package{
-				Asset: asset, URL: "https://github.com" + downloads + "v0.8.1/" + asset, Format: "tar.gz", Size: pkg.Size,
+				Asset: asset, URL: "https://github.com" + downloads + "v0.8.1/" + asset, Format: "tar.gz",
 				Files: []install.File{{Name: "flate", Src: "flate"}},
 			}
 			if !reflect.DeepEqual(pkg.Package, want) || pkg.Version != "0.8.1" || pkg.Sum.Algorithm != install.SHA256 || len(pkg.Sum.Hex) != 64 {
@@ -279,9 +280,9 @@ func TestDownload(t *testing.T) {
 	}{
 		{
 			name:     "a release's asset",
-			artifact: spec.Artifact{Name: "tool.tar.gz", Format: "tar.gz", Size: 7, Bin: []spec.Bin{spec.NewBin("tool-1/bin/tool")}},
+			artifact: spec.Artifact{Name: "tool.tar.gz", Format: "tar.gz", Bin: []spec.Bin{spec.NewBin("tool-1/bin/tool")}},
 			want: install.Package{
-				Asset: "tool.tar.gz", URL: "https://github.com/acme/tool/releases/download/v1/tool.tar.gz", Format: "tar.gz", Size: 7,
+				Asset: "tool.tar.gz", URL: "https://github.com/acme/tool/releases/download/v1/tool.tar.gz", Format: "tar.gz",
 				Files: []install.File{{Name: "tool", Src: "tool-1/bin/tool"}},
 			},
 		},
@@ -369,13 +370,17 @@ func TestInstall(t *testing.T) {
 	if info, err := os.Stat(commands["tool"]); err != nil || info.Mode().Perm()&0o111 == 0 {
 		t.Errorf("tool = %v, %v, want it executable", info, err)
 	}
-	other := filepath.Join(t.TempDir(), "tool")
-	_, err = pkg(int64(len(body))+1).Install(t.Context(), src.Client, other)
-	if !errors.Is(err, install.ErrChecksum) || !errors.Is(err, install.ErrDownload) || !strings.HasPrefix(err.Error(), "packslip: github.com/acme/tool: ") {
-		t.Errorf("Install of a download of another size = %v, want it refused", err)
-	}
-	if _, err := os.Stat(other); err == nil {
-		t.Error("a download of another size was installed")
+	// A size that the packslip signs is held to, 0 too: a statement that
+	// leaves the size out signs none that a download can match.
+	for _, size := range []int64{int64(len(body)) + 1, 0} {
+		other := filepath.Join(t.TempDir(), "tool")
+		_, err = pkg(size).Install(t.Context(), src.Client, other)
+		if err == nil || !strings.Contains(err.Error(), fmt.Sprintf("packslip: github.com/acme/tool: the download is %d bytes, and its packslip signs %d", len(body), size)) {
+			t.Errorf("Install of a download signed as %d bytes = %v, want it refused", size, err)
+		}
+		if _, err := os.Stat(other); err == nil {
+			t.Errorf("a download signed as %d bytes was installed", size)
+		}
 	}
 }
 

@@ -325,7 +325,9 @@ func (u *unpacker) zip(file string) error {
 	}
 	defer func() { _ = zr.Close() }()
 	for _, f := range zr.File {
-		name, err := u.clean(f.Name)
+		// A zip made by Windows' own tools can separate an entry's
+		// directories with backslashes, where the zip format has slashes.
+		name, err := u.clean(strings.ReplaceAll(f.Name, `\`, "/"))
 		if err != nil {
 			return err
 		}

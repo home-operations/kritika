@@ -2,6 +2,7 @@ package install
 
 import (
 	"archive/tar"
+	"archive/zip"
 	"bytes"
 	"compress/gzip"
 	"context"
@@ -109,6 +110,51 @@ func TestUnpackFormats(t *testing.T) {
 				t.Errorf("bin/tool = %q, %v", b, err)
 			}
 		})
+	}
+}
+
+// TestUnpackZipBackslashes: a zip whose entries separate their directories
+// with backslashes, as Windows' own tools write them, unpacks into those
+// directories.
+func TestUnpackZipBackslashes(t *testing.T) {
+	var buf bytes.Buffer
+	zw := zip.NewWriter(&buf)
+	w, err := zw.Create(`tool-1\bin\tool`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := w.Write([]byte("tool")); err != nil {
+		t.Fatal(err)
+	}
+	if err := zw.Close(); err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	download := filepath.Join(dir, "download")
+	if err := os.WriteFile(download, buf.Bytes(), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	root := filepath.Join(dir, "root")
+	if err := os.Mkdir(root, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := Unpack(t.Context(), download, "zip", "tool.zip", root); err != nil {
+		t.Fatal(err)
+	}
+	if b, err := os.ReadFile(filepath.Join(root, "tool-1", "bin", "tool")); err != nil || string(b) != "tool" {
+		t.Errorf("tool-1/bin/tool = %q, %v", b, err)
+	}
+	if err := os.WriteFile(download, func() []byte {
+		var out bytes.Buffer
+		zw := zip.NewWriter(&out)
+		_, _ = zw.Create(`..\evil`)
+		_ = zw.Close()
+		return out.Bytes()
+	}(), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := Unpack(t.Context(), download, "zip", "tool.zip", root); err == nil || !strings.Contains(err.Error(), "not a path within") {
+		t.Errorf("Unpack of an entry that backslashes lead out of the download = %v, want it refused", err)
 	}
 }
 

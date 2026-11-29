@@ -1,7 +1,10 @@
 package repoconfig
 
 import (
+	"encoding/json"
+	"os"
 	"reflect"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -53,19 +56,23 @@ func TestParseTools_Valid(t *testing.T) {
   aqua:apple/pkl-go/pkl-gen-go: v0.12.1
   packslip:github.com/home-operations/flate: v0.8.1
   packslip:github.com/oxc-project/oxc/oxlint: oxlint_v1.0.0
+  packslip:github.com/bazelbuild/buildtools/buildifier: buildifier@v6.4.0
+  packslip:github.com/acme/.github: v1.0.0
 `
 	f, err := Parse([]byte(doc))
 	if err != nil {
 		t.Fatal(err)
 	}
 	want := Tools{
-		"aqua:home-operations/flate":                 "v0.6.5",
-		"aqua:BurntSushi/ripgrep":                    "15.1.0",
-		"aqua:kubernetes-sigs/kustomize":             "kustomize/v5.8.3",
-		"aqua:jqlang/jq":                             "jq-1.8.1",
-		"aqua:apple/pkl-go/pkl-gen-go":               "v0.12.1",
-		"packslip:github.com/home-operations/flate":  "v0.8.1",
-		"packslip:github.com/oxc-project/oxc/oxlint": "oxlint_v1.0.0",
+		"aqua:home-operations/flate":                           "v0.6.5",
+		"aqua:BurntSushi/ripgrep":                              "15.1.0",
+		"aqua:kubernetes-sigs/kustomize":                       "kustomize/v5.8.3",
+		"aqua:jqlang/jq":                                       "jq-1.8.1",
+		"aqua:apple/pkl-go/pkl-gen-go":                         "v0.12.1",
+		"packslip:github.com/home-operations/flate":            "v0.8.1",
+		"packslip:github.com/oxc-project/oxc/oxlint":           "oxlint_v1.0.0",
+		"packslip:github.com/bazelbuild/buildtools/buildifier": "buildifier@v6.4.0",
+		"packslip:github.com/acme/.github":                     "v1.0.0",
 	}
 	if !reflect.DeepEqual(f.Tools, want) {
 		t.Fatalf("tools = %#v", f.Tools)
@@ -101,5 +108,69 @@ func TestMergeTools(t *testing.T) {
 				t.Fatalf("Merge = %v, %v; want %v", m.Tools, err, tt.want)
 			}
 		})
+	}
+}
+
+// TestToolNamesMatchSchema: the published JSON Schema takes the tool names
+// that the file's own check takes, and no other.
+func TestToolNamesMatchSchema(t *testing.T) {
+	t.Parallel()
+	raw, err := os.ReadFile("../../docs/public/kritika.schema.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var schema struct {
+		Properties struct {
+			Tools struct {
+				PropertyNames struct {
+					Pattern string `json:"pattern"`
+				} `json:"propertyNames"`
+			} `json:"tools"`
+		} `json:"properties"`
+	}
+	if err := json.Unmarshal(raw, &schema); err != nil {
+		t.Fatal(err)
+	}
+	pattern, err := regexp.Compile(schema.Properties.Tools.PropertyNames.Pattern)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{
+		"aqua:cli/cli", "aqua:apple/pkl-go/pkl-gen-go", "aqua:flate", "aqua:acme/../tool", "aqua:cli/cli@v2", "helm", "github:acme/tool",
+		"packslip:github.com/acme/tool", "packslip:github.com/acme/tool/crates/cli", "packslip:github.com/acme/.github",
+		"packslip:github.com/acme/tool/.", "packslip:github.com/acme/tool/..", "packslip:github.com/acme/tool/../other",
+		"packslip:github.com/acme/./tool", "packslip:github.com/acme", "packslip:github.com/acme/", "packslip:gitlab.com/acme/tool",
+		"packslip:acme/tool", "packslip:github.com/acme/tool@v1", "packslip:https://github.com/acme/tool",
+	} {
+		if schema, file := pattern.MatchString(name), checkTool(name, "v1.0.0") == nil; schema != file {
+			t.Errorf("%s: the schema takes it: %v; the file's check takes it: %v", name, schema, file)
+		}
+	}
+}
+
+// TestToolVersionTakesPackslipTags: every tag that the packslip
+// specification's vectors read a version from is a version the file takes.
+func TestToolVersionTakesPackslipTags(t *testing.T) {
+	t.Parallel()
+	raw, err := os.ReadFile("../packslip/testdata/conformance/tag-versions.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var vectors struct {
+		Cases []struct {
+			Tag, Project string
+			Expect       *string
+		}
+	}
+	if err := json.Unmarshal(raw, &vectors); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range vectors.Cases {
+		if c.Expect == nil {
+			continue
+		}
+		if err := checkTool(PackslipPrefix+c.Project, c.Tag); err != nil {
+			t.Errorf("tag %s of %s names version %s, and the file refuses it: %v", c.Tag, c.Project, *c.Expect, err)
+		}
 	}
 }

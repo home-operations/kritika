@@ -56,12 +56,12 @@ var toolPackage = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._~-]*(/[A-Za-z0-9~]
 // toolProject is what a packslip project's name can be: github.com, a
 // repository's owner and name, and a path below them for one of several
 // tools that a repository releases.
-var toolProject = regexp.MustCompile(`^github\.com/[A-Za-z0-9][A-Za-z0-9-]*(/[A-Za-z0-9._~-]+)+$`)
+var toolProject = regexp.MustCompile(`^github\.com/[A-Za-z0-9][A-Za-z0-9-]*(/\.?[A-Za-z0-9_~-][A-Za-z0-9._~-]*)+$`)
 
 // toolVersion is what a version must look like to name one release: a
 // tag, with a digit in it. A name without one, latest or stable, is what
 // a download URL that takes the version reads as whatever is newest.
-var toolVersion = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._+/-]*$`)
+var toolVersion = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._+/@-]*$`)
 
 // checkTool is why version, the version of the tool declared as name, cannot
 // be run, or nil when it can.
@@ -74,7 +74,7 @@ func checkTool(name, version string) error {
 			"a packslip, named %sgithub.com/<owner>/<repo>", name, AquaPrefix, PackslipPrefix)
 	case aqua && (!toolPackage.MatchString(pkg) || strings.Contains(pkg, "..")):
 		return fmt.Errorf("tools: %s: %q is not an aqua registry package's name", name, pkg)
-	case packslip && (!toolProject.MatchString(project) || strings.Contains(project, "..") || strings.Contains(project+"/", "/./")):
+	case packslip && !toolProject.MatchString(project):
 		return fmt.Errorf("tools: %s: %q is not a project on GitHub, github.com/<owner>/<repo>", name, project)
 	case version == "":
 		return fmt.Errorf("tools: %s: a version is required", name)
