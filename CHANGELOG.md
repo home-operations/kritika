@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.0.130](https://github.com/home-operations/kritika/compare/0.0.129...0.0.130) (2026-11-29)
+
+
+### Features
+
+* **runner:** install repository tools from a release's packslip ([#1587](https://github.com/home-operations/kritika/issues/1587)) ([ac3fecb](https://github.com/home-operations/kritika/commit/ac3fecb3a5aa1875e93ff803afb19ab9ec05de9e))
+
+
+### Miscellaneous Chores
+
+* **github-release:** update release home-operations/flate (v0.8.0 → v0.8.1) ([#1588](https://github.com/home-operations/kritika/issues/1588)) ([76d1c60](https://github.com/home-operations/kritika/commit/76d1c60d39ab2f09a5c7a208f20363543c08dc54))
+* **go:** update module github.com/ulikunitz/xz (v0.5.17 → v0.5.18) ([#1585](https://github.com/home-operations/kritika/issues/1585)) ([3a614f8](https://github.com/home-operations/kritika/commit/3a614f8866baef932ff3a5ff1ffc10892c492614))
+* **mise:** update tool cosign (3.1.5 → 3.1.6) ([#1583](https://github.com/home-operations/kritika/issues/1583)) ([03ddb91](https://github.com/home-operations/kritika/commit/03ddb916abc03d269dae716843deaaefde87be52))
+* **mise:** update tool lefthook (2.2.3 → 2.2.4) ([#1586](https://github.com/home-operations/kritika/issues/1586)) ([22b2fb1](https://github.com/home-operations/kritika/commit/22b2fb18bbff83316085c9ed83b945a8ee50ce07))
+
 ## [0.0.129](https://github.com/home-operations/kritika/compare/0.0.128...0.0.129) (2026-11-28)
 
 
