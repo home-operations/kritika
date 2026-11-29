@@ -274,8 +274,8 @@ func TestRepoToolsPackslip(t *testing.T) {
 // TestRepoToolsSourcesApart: a registry that cannot be read takes the aqua
 // registry's packages with it and no project's. Lookups of projects that
 // stall share one Runner.InstallTimeout, so the review starts after one of
-// them, not after one for each. They run at once, so a project that sorts
-// after them still resolves.
+// them, not after one for each. They all run at once, so a project that
+// sorts after them still resolves, however many stall.
 func TestRepoToolsSourcesApart(t *testing.T) {
 	tuning.Override(t, func(v *tuning.Values) { v.Runner.InstallTimeout = 200 * time.Millisecond })
 	fetch, resolve := fetchRegistry, resolvePackslip
@@ -291,9 +291,14 @@ func TestRepoToolsSourcesApart(t *testing.T) {
 		return &packslip.Package{Project: project, Tag: tag,
 			Asset: "z-tool", Format: install.FormatRaw, Files: []install.File{{Name: "z-tool", Src: "z-tool"}}}, nil
 	}
-	tools := repoconfig.Tools{
-		"aqua:acme/repo-tool": "v1.0.0", "packslip:github.com/acme/z-tool": "v1.0.0",
-		"packslip:github.com/acme/stalled-1": "v1.0.0", "packslip:github.com/acme/stalled-2": "v1.0.0", "packslip:github.com/acme/stalled-3": "v1.0.0",
+	const stalled = 12
+	tools := repoconfig.Tools{"aqua:acme/repo-tool": "v1.0.0", "packslip:github.com/acme/z-tool": "v1.0.0"}
+	want := make([]string, 0, stalled+1)
+	want = append(want, "tools: aqua:acme/repo-tool not offered: aqua: registry: 503 Service Unavailable")
+	for i := range stalled {
+		project := fmt.Sprintf("github.com/acme/stalled-%02d", i)
+		tools[repoconfig.PackslipPrefix+project] = "v1.0.0"
+		want = append(want, fmt.Sprintf("tools: packslip:%s not offered: packslip: %s@v1.0.0: context deadline exceeded", project, project))
 	}
 	started := time.Now()
 	r, notes, err := newRepoTools(t.Context(), tools, testGateway, "run-token", t.TempDir(), nil, false, nil, "", slog.New(slog.DiscardHandler))
@@ -301,16 +306,10 @@ func TestRepoToolsSourcesApart(t *testing.T) {
 		t.Fatal(err)
 	}
 	if elapsed := time.Since(started); elapsed > 500*time.Millisecond {
-		t.Errorf("three stalled lookups took %s, want the one timeout they share", elapsed)
+		t.Errorf("%d stalled lookups took %s, want the one timeout they share", stalled, elapsed)
 	}
 	if got := slices.Sorted(maps.Keys(r.offered())); !slices.Equal(got, []string{"z-tool"}) {
 		t.Errorf("offered = %v", got)
-	}
-	want := []string{
-		"tools: aqua:acme/repo-tool not offered: aqua: registry: 503 Service Unavailable",
-		"tools: packslip:github.com/acme/stalled-1 not offered: packslip: github.com/acme/stalled-1@v1.0.0: context deadline exceeded",
-		"tools: packslip:github.com/acme/stalled-2 not offered: packslip: github.com/acme/stalled-2@v1.0.0: context deadline exceeded",
-		"tools: packslip:github.com/acme/stalled-3 not offered: packslip: github.com/acme/stalled-3@v1.0.0: context deadline exceeded",
 	}
 	if !slices.Equal(notes, want) {
 		t.Errorf("notes = %q, want %q", notes, want)
