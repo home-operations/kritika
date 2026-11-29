@@ -11,10 +11,9 @@ import (
 	"github.com/aquaproj/aqua/v2/pkg/config/registry"
 	"github.com/aquaproj/aqua/v2/pkg/runtime"
 	"github.com/aquaproj/aqua/v2/pkg/template"
-)
 
-// FormatRaw is a download that is the executable itself.
-const FormatRaw = "raw"
+	"github.com/home-operations/kritika/internal/install"
+)
 
 // formatExtensions are the archive and compression formats that aqua tells
 // from a file name's extension, in the order it tries them. So tar.gz is
@@ -24,13 +23,9 @@ var formatExtensions = []string{
 	"tar.zst", "zip", "gz", "bz2", "lz4", "sz", "xz", "zst", "dmg", "pkg", "rar", "tar",
 }
 
-// The algorithms of a checksum that the runner makes sure a download matches.
-const (
-	algorithmSHA256 = "sha256"
-	algorithmSHA512 = "sha512"
-)
-
-var checksumAlgorithms = []string{algorithmSHA256, algorithmSHA512}
+// checksumAlgorithms are the algorithms of a checksum that the runner makes
+// sure a download matches.
+var checksumAlgorithms = []string{install.SHA256, install.SHA512}
 
 // templater renders a package's templates for one version and platform as
 // aqua's pkg/config does: the download, the commands' paths and the
@@ -85,7 +80,7 @@ func (t templater) download() (asset, url string, err error) {
 		if asset == "" || strings.Contains(asset, "/") {
 			return "", "", fmt.Errorf("asset %q is not a file name", asset)
 		}
-		return asset, releaseURL(t.info.RepoOwner, t.info.RepoName, t.version, asset), nil
+		return asset, install.ReleaseURL(t.info.RepoOwner, t.info.RepoName, t.version, asset), nil
 	default:
 		if url, err = template.Execute(t.info.URL, data); err != nil {
 			return "", "", fmt.Errorf("url: %w", err)
@@ -106,7 +101,7 @@ func (t templater) download() (asset, url string, err error) {
 // that has none of an archive's, as aqua does unless append_ext is off.
 func (t templater) appendExt(s string) string {
 	f := t.info.Format
-	if !t.info.GetAppendExt() || f == "" || f == FormatRaw || extFormat(s) != "" || strings.HasSuffix(s, "."+f) {
+	if !t.info.GetAppendExt() || f == "" || f == install.FormatRaw || extFormat(s) != "" || strings.HasSuffix(s, "."+f) {
 		return s
 	}
 	return s + "." + f
@@ -128,16 +123,16 @@ func extFormat(asset string) string {
 // content, so a declared format only says whether there is one.
 func format(declared, asset string) (string, error) {
 	f := declared
-	if ext := extFormat(asset); ext != "" && f != FormatRaw {
+	if ext := extFormat(asset); ext != "" && f != install.FormatRaw {
 		f = ext
 	}
 	if f == "" {
 		if filepath.Ext(asset) != "" {
 			return "", fmt.Errorf("its download %s is packed in a way the runner cannot tell", asset)
 		}
-		f = FormatRaw
+		f = install.FormatRaw
 	}
-	if !unpackable(f) {
+	if !install.Unpackable(f) {
 		return "", fmt.Errorf("its download is packed as %s, which the runner does not unpack", f)
 	}
 	return f, nil
@@ -146,28 +141,28 @@ func format(declared, asset string) (string, error) {
 // file is f, one of the package's commands, with its path in the unpacked
 // download: the download itself when raw, else its src, rendered, or its
 // name.
-func (t templater) file(f *registry.File, asset, format string) (File, error) {
+func (t templater) file(f *registry.File, asset, format string) (install.File, error) {
 	switch {
 	case !commandName.MatchString(f.Name):
-		return File{}, fmt.Errorf("%q is not a command name", f.Name)
+		return install.File{}, fmt.Errorf("%q is not a command name", f.Name)
 	case f.Dir != "" || f.Link != "" || f.Hard:
-		return File{}, errors.New("it is laid out by a link or a directory, which the runner does not do")
-	case format == FormatRaw:
-		return File{Name: f.Name, Src: asset}, nil
+		return install.File{}, errors.New("it is laid out by a link or a directory, which the runner does not do")
+	case format == install.FormatRaw:
+		return install.File{Name: f.Name, Src: asset}, nil
 	case f.Src == "":
-		return File{Name: f.Name, Src: f.Name}, nil
+		return install.File{Name: f.Name, Src: f.Name}, nil
 	}
 	data := t.data(t.info.Replacements)
 	data["FileName"], data["Asset"] = f.Name, asset
 	data["AssetWithoutExt"] = strings.TrimSuffix(asset, "."+extFormat(asset))
 	src, err := template.Execute(f.Src, data)
 	if err != nil {
-		return File{}, fmt.Errorf("src: %w", err)
+		return install.File{}, fmt.Errorf("src: %w", err)
 	}
 	if !relativeSrc(src) {
-		return File{}, fmt.Errorf("src %q is not a path within the download", src)
+		return install.File{}, fmt.Errorf("src %q is not a path within the download", src)
 	}
-	return File{Name: f.Name, Src: path.Clean(src)}, nil
+	return install.File{Name: f.Name, Src: path.Clean(src)}, nil
 }
 
 // checksumURL is where the checksum file that the registry names for asset,
@@ -186,7 +181,7 @@ func (t templater) checksumURL(asset, url string) (string, error) {
 		if name == "" || strings.Contains(name, "/") {
 			return "", fmt.Errorf("asset %q is not a file name", name)
 		}
-		return releaseURL(t.info.RepoOwner, t.info.RepoName, t.version, name), nil
+		return install.ReleaseURL(t.info.RepoOwner, t.info.RepoName, t.version, name), nil
 	case TypeHTTP:
 		if t.info.Type == TypeHTTP {
 			data["AssetURL"] = url

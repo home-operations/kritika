@@ -1,4 +1,4 @@
-package aqua
+package install
 
 import (
 	"archive/tar"
@@ -29,6 +29,9 @@ const (
 	compressionZstd  = "zst"
 )
 
+// FormatRaw is a download that is the executable itself.
+const FormatRaw = "raw"
+
 // formatZip is a zip archive.
 const formatZip = "zip"
 
@@ -40,8 +43,8 @@ var tarFormats = map[string]string{
 	"tbz2": compressionBzip2, "tar.xz": compressionXZ, "txz": compressionXZ, "tar.zst": compressionZstd,
 }
 
-// unpackable reports whether unpack reads format.
-func unpackable(format string) bool {
+// Unpackable reports whether Unpack reads format.
+func Unpackable(format string) bool {
 	_, archived := tarFormats[format]
 	switch format {
 	case FormatRaw, formatZip, compressionGzip, compressionBzip2, compressionXZ, compressionZstd:
@@ -50,11 +53,11 @@ func unpackable(format string) bool {
 	return archived
 }
 
-// unpack lays the download at file, packed as format and named asset, out
+// Unpack lays the download at file, packed as format and named asset, out
 // in root: an archive's entries, a compressed file under asset's name less
 // its extension, as aqua names it, or the file itself under asset's name.
 // It stops between entries once ctx ends.
-func unpack(ctx context.Context, file, format, asset, root string) error {
+func Unpack(ctx context.Context, file, format, asset, root string) error {
 	t := tuning.Get().Aqua
 	u := &unpacker{ctx: ctx, root: root, dirs: map[string]bool{".": true}, maxBytes: int64(t.MaxUnpackedBytes), maxEntries: t.MaxEntries}
 	switch format {

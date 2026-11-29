@@ -414,7 +414,8 @@ build makes sure that it matches the release's checksums.
 
 Every other tool is the repository's. These tools are the
 [`tools`](/repository-config/#repository-tools) of its `.kritika.yaml`.
-They are packages of the [aqua registry](https://github.com/aquaproj/aqua-registry).
+They are packages of the [aqua registry](https://github.com/aquaproj/aqua-registry),
+or projects on GitHub whose release carries a [packslip](https://packslip.dev).
 A repository tool replaces an image command of the same name, except `gh`.
 That lets a repository add a tool without an image build. Examples are
 `flate` for a chart's rendered output, or `rg` where the repository prefers
@@ -429,8 +430,8 @@ The file is read from the merge base, so a pull request cannot change
 the tools used to review itself. A tool downloads on the first run that
 uses it, at the declared version, into the run's own scratch space.
 
-The runner reads the registry from the gateway, with its run token. It
-resolves each tool's download, its packing and its commands as aqua does
+The runner reads the aqua registry from the gateway, with its run token. It
+resolves each registry tool's download, its packing and its commands as aqua does
 for the runner's platform. Nothing of aqua's or the tool's runs to
 install it.
 
@@ -464,7 +465,33 @@ No committed lock pins a download across runs. So a release asset replaced
 upstream under the same tag, along with its digest or checksum file,
 installs.
 
-The registry can declare a signature of the download or of its checksum
+A tool named `packslip:` takes no registry. When a review starts, the runner
+reads the tool's release from the GitHub API and downloads the packslip that
+the release carries. A packslip is a Sigstore bundle of a signed statement.
+The runner makes sure of the following before it offers the tool:
+
+- A GitHub Actions workflow run of the tool's own repository signed the
+  statement. The runner reads the repository from the signing certificate,
+  and holds the certificate to GitHub Actions' issuer.
+- Sigstore's transparency log holds the signature. The runner verifies this
+  offline, against the trusted root that kritika's release carries.
+- The statement is well formed, and it names its signer as the certificate
+  does.
+- The statement is of the project that `.kritika.yaml` names, and of the
+  version that the release's tag names.
+
+The statement gives the download for the runner's platform, its size, its
+SHA-256 and the commands in it. The download must match that size and that
+digest before the runner unpacks it. So the digest is one that the
+repository's workflow signed, not one served beside the download.
+
+kritika remembers no earlier install. Each run holds a packslip's signer to
+the repository's name alone. So a repository deleted and created again
+under the same name passes, as it does on any first install. kritika does
+not read a project's signed list of withdrawn releases, and it does not
+check a packslip's host requirements.
+
+The aqua registry can declare a signature of the download or of its checksum
 file. Where it does, the runner makes sure that the signature is valid
 before it unpacks. If signature verification fails, the install fails. The
 signature can be:
@@ -801,6 +828,9 @@ added to it upstream, as [adding a package](https://github.com/aquaproj/aqua-reg
 The tool is offered once the gateway's next fetch of `aquaRegistryUrl` finds
 it. That is within the hour on the main branch, or once the admin moves a
 URL that names a release's tag.
+
+A tool whose GitHub release carries a [packslip](https://packslip.dev) needs
+no registry entry. Declare it by its project, `packslip:github.com/owner/repo`.
 
 The binaries must be static or link only against glibc, libgcc and
 libstdc++, which is all the image carries. A package that builds from

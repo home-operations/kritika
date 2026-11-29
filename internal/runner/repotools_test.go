@@ -24,6 +24,8 @@ import (
 	"time"
 
 	"github.com/home-operations/kritika/internal/aqua"
+	"github.com/home-operations/kritika/internal/install"
+	"github.com/home-operations/kritika/internal/packslip"
 	"github.com/home-operations/kritika/internal/repoconfig"
 	"github.com/home-operations/kritika/internal/runspec"
 	"github.com/home-operations/kritika/internal/tuning"
@@ -206,6 +208,66 @@ func TestRepoToolsInstallThroughCache(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// TestRepoToolsPackslip: a tool named by its project is resolved by its
+// release's packslip, with no registry read. Its download reaches the
+// gateway's cache under the digest that the packslip signs for it. A project
+// whose release does not resolve is not offered, and the review's summary
+// says why.
+func TestRepoToolsPackslip(t *testing.T) {
+	payload := []byte("#!/bin/sh\necho signed\n")
+	sum := install.Sum{Algorithm: install.SHA256, Hex: fmt.Sprintf("%x", sha256.Sum256(payload))}
+	fetch, resolve := fetchRegistry, resolvePackslip
+	t.Cleanup(func() { fetchRegistry, resolvePackslip = fetch, resolve })
+	fetchRegistry = func(context.Context, string, string) (*aqua.Registry, error) {
+		return nil, errors.New("the registry was read for tools that are none of its packages")
+	}
+	resolvePackslip = func(_ context.Context, s *packslip.Source, project, tag string, _ packslip.Platform) (*packslip.Package, error) {
+		if project != "github.com/acme/slip-tool" || tag != "v1.0.0" || s.Token != "gh-token" {
+			return nil, fmt.Errorf("packslip: %s@%s: %w: release %s has no packslip of the project", project, tag, packslip.ErrUnsupported, tag)
+		}
+		return &packslip.Package{
+			Project: project, Tag: tag, Version: "1.0.0", Sum: sum,
+			Asset: "slip-tool", URL: "https://github.com/acme/slip-tool/releases/download/v1.0.0/slip-tool", Size: int64(len(payload)),
+			Format: install.FormatRaw, Files: []install.File{{Name: "slip", Src: "slip-tool"}},
+		}, nil
+	}
+	var mu sync.Mutex
+	var seen []string
+	env := standInGateway(t, nil, func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		seen = append(seen, r.Method+" "+r.URL.Path+" "+r.Header.Get(runspec.DigestHeader))
+		mu.Unlock()
+		_, _ = w.Write(payload)
+	})
+	home := t.TempDir()
+	var logs strings.Builder
+	tools := repoconfig.Tools{"packslip:github.com/acme/slip-tool": "v1.0.0", "packslip:github.com/acme/unsigned": "v2.0.0"}
+	r, notes, err := newRepoTools(t.Context(), tools, testGateway, "run-token", home, env, true, nil, "gh-token", slog.New(slog.NewTextHandler(&logs, nil)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := slices.Sorted(maps.Keys(r.offered())); !slices.Equal(got, []string{"slip"}) {
+		t.Errorf("offered = %v", got)
+	}
+	if want := "tools: packslip:github.com/acme/unsigned not offered: packslip: github.com/acme/unsigned@v2.0.0: not installable: " +
+		"release v2.0.0 has no packslip of the project"; !slices.Equal(notes, []string{want}) {
+		t.Errorf("notes = %q, want %q", notes, want)
+	}
+	path, _, err := r.resolveWith(nil, env)(t.Context(), "slip")
+	if err != nil {
+		t.Fatalf("resolve: %v\nlog:\n%s", err, logs.String())
+	}
+	if out, err := exec.Command(path).Output(); err != nil || string(out) != "signed\n" {
+		t.Fatalf("installed tool printed %q, %v", out, err)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if want := []string{"GET /acme/slip-tool/releases/download/v1.0.0/slip-tool sha256:" + sum.Hex}; !slices.Equal(seen, want) ||
+		!strings.Contains(logs.String(), "gateway_cache=true") {
+		t.Errorf("the gateway was asked %q, want %q\nlog:\n%s", seen, want, logs.String())
 	}
 }
 
@@ -431,7 +493,7 @@ func TestRepoToolsCanceledAsInstalled(t *testing.T) {
 	defer cancel()
 	// The download alone goes through a client that ends ctx once read,
 	// sent as the plain HTTP request the stand-in gateway answers.
-	plain := cachedClient(r.cache, aqua.Sum{})
+	plain := cachedClient(r.cache, install.Sum{})
 	r.cache, r.direct = nil, &http.Client{Transport: cancelOnClose{plain.Transport, cancel}}
 	resolve := r.resolveWith(nil, env)
 	_, _, _ = resolve(ctx, "repo-tool")

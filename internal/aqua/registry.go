@@ -20,6 +20,7 @@ import (
 	"github.com/aquaproj/aqua/v2/pkg/runtime"
 	"go.yaml.in/yaml/v4"
 
+	"github.com/home-operations/kritika/internal/install"
 	"github.com/home-operations/kritika/internal/tuning"
 )
 
@@ -51,7 +52,7 @@ type Registry struct {
 
 // FetchRegistry fetches the registry at url with client, and sends header.
 func FetchRegistry(ctx context.Context, client *http.Client, url string, header http.Header) (*Registry, error) {
-	data, err := get(ctx, client, url, header, int64(tuning.Get().Aqua.MaxRegistryBytes))
+	data, err := install.Get(ctx, client, url, header, int64(tuning.Get().Aqua.MaxRegistryBytes))
 	if err != nil {
 		return nil, fmt.Errorf("aqua: registry: %w", err)
 	}
@@ -94,12 +95,13 @@ type Package struct {
 	Owner, Repo string
 	// Asset is the download's file name, and URL where it is.
 	Asset, URL string
-	// Format is how the download is packed: FormatRaw for the executable
-	// itself, else one of the archive or compression formats Unpack reads.
+	// Format is how the download is packed: install.FormatRaw for the
+	// executable itself, else one of the archive or compression formats
+	// install.Unpack reads.
 	Format string
 	// Files are the package's commands, each with its path in the unpacked
 	// download.
-	Files []File
+	Files []install.File
 	// ChecksumURL is where the registry has the download's checksum published
 	// apart from it, and ChecksumAlgorithm is what it is. They are "" when
 	// the registry names none that the runner reads.
@@ -108,14 +110,6 @@ type Package struct {
 	// tmpl renders the registry's templates for the package, its
 	// signatures' among them.
 	tmpl templater
-}
-
-// File is one of a package's commands.
-type File struct {
-	// Name is the command.
-	Name string
-	// Src is its path in the unpacked download, slash-separated.
-	Src string
 }
 
 // commandName is what a command's name can be: a file name, as PATH finds it.
@@ -184,12 +178,6 @@ func (r *Registry) Resolve(name, version string, p Platform) (*Package, error) {
 		}
 	}
 	return pkg, nil
-}
-
-// releaseURL is where a GitHub release's asset downloads from, as aqua
-// builds it: the tag as it reads, slashes included.
-func releaseURL(owner, repo, tag, asset string) string {
-	return fmt.Sprintf("https://github.com/%s/%s/releases/download/%s/%s", owner, repo, tag, asset)
 }
 
 // relativeSrc reports whether src stays within the directory it is

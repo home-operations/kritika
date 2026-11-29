@@ -155,10 +155,11 @@ chart confines them:
 - The review's run tool executes the five programs that the runner image
   carries: `curl`, `find`, `gh`, `grep` and `jq`. It runs them in a root
   with bash but no package manager. It also executes those that the
-  `tools` of a repository's `.kritika.yaml` add from the aqua registry.
-  The runner makes sure that each download matches its digest or
-  checksum. If the runner verifies the form of signature that the
-  registry declares, it also verifies that signature. The run tool
+  `tools` of a repository's `.kritika.yaml` add from the aqua registry or
+  from a GitHub release's packslip. The runner makes sure that each
+  download matches its digest or checksum. If the runner verifies the form
+  of signature that the registry declares, it also verifies that signature.
+  It always verifies a packslip's. The run tool
   executes each program with whatever arguments
   the model gives: the pod's bounds confine a command, not a check of
   its arguments.

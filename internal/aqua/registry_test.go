@@ -8,6 +8,8 @@ import (
 	"strings"
 	"sync"
 	"testing"
+
+	"github.com/home-operations/kritika/internal/install"
 )
 
 // fixture is a registry in aqua's format with a package for each way
@@ -145,7 +147,7 @@ func TestResolve(t *testing.T) {
 			want: Package{
 				Name: "acme/tool", Version: "v2.1.0", Type: TypeGitHubRelease, Owner: "acme", Repo: "tool",
 				Asset: "tool_2.1.0_linux_x86_64.tar.gz", URL: "https://github.com/acme/tool/releases/download/v2.1.0/tool_2.1.0_linux_x86_64.tar.gz",
-				Format: "tar.gz", Files: []File{{Name: "tool", Src: "tool_2.1.0/bin/tool"}, {Name: "toolctl", Src: "toolctl"}},
+				Format: "tar.gz", Files: []install.File{{Name: "tool", Src: "tool_2.1.0/bin/tool"}, {Name: "toolctl", Src: "toolctl"}},
 				ChecksumURL:       "https://github.com/acme/tool/releases/download/v2.1.0/tool_2.1.0_linux_x86_64.tar.gz.sha256",
 				ChecksumAlgorithm: "sha256",
 			},
@@ -155,7 +157,7 @@ func TestResolve(t *testing.T) {
 			want: Package{
 				Name: "acme/tool", Version: "v1.0.0", Type: TypeGitHubRelease, Owner: "acme", Repo: "tool",
 				Asset: "tool-v1.0.0-linux-x86_64.zip", URL: "https://github.com/acme/tool/releases/download/v1.0.0/tool-v1.0.0-linux-x86_64.zip",
-				Format: "zip", Files: []File{{Name: "tool", Src: "tool"}},
+				Format: "zip", Files: []install.File{{Name: "tool", Src: "tool"}},
 				ChecksumURL:       "https://github.com/acme/tool/releases/download/v1.0.0/tool-v1.0.0-linux-x86_64.zip.sha256",
 				ChecksumAlgorithm: "sha256",
 			},
@@ -165,7 +167,7 @@ func TestResolve(t *testing.T) {
 			want: Package{
 				Name: "acme/rawtool", Version: "v1.0.0", Type: TypeGitHubRelease, Owner: "acme", Repo: "rawtool",
 				Asset: "rawtool_linux_amd64", URL: "https://github.com/acme/rawtool/releases/download/v1.0.0/rawtool_linux_amd64",
-				Format: FormatRaw, Files: []File{{Name: "rawtool", Src: "rawtool_linux_amd64"}},
+				Format: install.FormatRaw, Files: []install.File{{Name: "rawtool", Src: "rawtool_linux_amd64"}},
 			},
 		},
 		{
@@ -173,7 +175,7 @@ func TestResolve(t *testing.T) {
 			want: Package{
 				Name: "acme/rawtool", Version: "v1.0.0", Type: TypeGitHubRelease, Owner: "acme", Repo: "rawtool",
 				Asset: "rawtool_linux_aarch64", URL: "https://github.com/acme/rawtool/releases/download/v1.0.0/rawtool_linux_aarch64",
-				Format: FormatRaw, Files: []File{{Name: "rawtool", Src: "rawtool_linux_aarch64"}},
+				Format: install.FormatRaw, Files: []install.File{{Name: "rawtool", Src: "rawtool_linux_aarch64"}},
 			},
 		},
 		{
@@ -181,7 +183,7 @@ func TestResolve(t *testing.T) {
 			want: Package{
 				Name: "acme/gzipped", Version: "1.0.0", Type: TypeGitHubRelease, Owner: "acme", Repo: "gzipped",
 				Asset: "gzipped-linux-amd64.gz", URL: "https://github.com/acme/gzipped/releases/download/1.0.0/gzipped-linux-amd64.gz",
-				Format: "gz", Files: []File{{Name: "gzipped", Src: "gzipped-linux-amd64"}},
+				Format: "gz", Files: []install.File{{Name: "gzipped", Src: "gzipped-linux-amd64"}},
 			},
 		},
 		{
@@ -189,7 +191,7 @@ func TestResolve(t *testing.T) {
 			want: Package{
 				Name: "acme/appended", Version: "1.0.0", Type: TypeGitHubRelease, Owner: "acme", Repo: "appended",
 				Asset: "appended-linux.zip", URL: "https://github.com/acme/appended/releases/download/1.0.0/appended-linux.zip",
-				Format: "zip", Files: []File{{Name: "appended", Src: "appended"}},
+				Format: "zip", Files: []install.File{{Name: "appended", Src: "appended"}},
 			},
 		},
 		{
@@ -197,7 +199,7 @@ func TestResolve(t *testing.T) {
 			want: Package{
 				Name: "acme/libc", Version: "1.0.0", Type: TypeGitHubRelease, Owner: "acme", Repo: "libc",
 				Asset: "libc-linux-musl.tar.gz", URL: "https://github.com/acme/libc/releases/download/1.0.0/libc-linux-musl.tar.gz",
-				Format: "tar.gz", Files: []File{{Name: "libc", Src: "libc"}},
+				Format: "tar.gz", Files: []install.File{{Name: "libc", Src: "libc"}},
 			},
 		},
 		{
@@ -205,7 +207,7 @@ func TestResolve(t *testing.T) {
 			want: Package{
 				Name: "acme/web", Version: "v3.2.1", Type: TypeHTTP,
 				Asset: "web_linux_amd64.tar.xz", URL: "https://dl.acme.test/web/3.2.1/web_linux_amd64.tar.xz",
-				Format: "tar.xz", Files: []File{{Name: "web", Src: "web"}},
+				Format: "tar.xz", Files: []install.File{{Name: "web", Src: "web"}},
 				ChecksumURL: "https://dl.acme.test/web/3.2.1/web_linux_amd64.tar.xz.sha512", ChecksumAlgorithm: "sha512",
 			},
 		},

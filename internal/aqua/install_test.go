@@ -12,7 +12,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"io/fs"
 	"net/http"
 	"net/http/httptest"
@@ -22,10 +21,8 @@ import (
 	"testing"
 
 	"github.com/aquaproj/aqua/v2/pkg/config/registry"
-	"github.com/klauspost/compress/zstd"
-	"github.com/ulikunitz/xz"
 
-	"github.com/home-operations/kritika/internal/tuning"
+	"github.com/home-operations/kritika/internal/install"
 )
 
 // entry is one entry of an archive a test builds.
@@ -137,9 +134,9 @@ func installer(srv *httptest.Server) *Installer {
 	return &Installer{Client: srv.Client(), APIURL: srv.URL}
 }
 
-// install installs p as a caller does: its checksum first, then the download,
+// checkedInstall installs p as a caller does: its checksum first, then the download,
 // with a check against that checksum.
-func install(ctx context.Context, in *Installer, p *Package, dir string) (map[string]string, error) {
+func checkedInstall(ctx context.Context, in *Installer, p *Package, dir string) (map[string]string, error) {
 	sum, err := in.Checksum(ctx, p)
 	if err != nil {
 		return nil, err
@@ -183,7 +180,7 @@ func TestInstall(t *testing.T) {
 			},
 			pkg: Package{
 				Name: "acme/tool", Version: "v1.0.0", Type: TypeGitHubRelease, Owner: "acme", Repo: "tool", Asset: "tool.tar.gz", Format: "tar.gz",
-				Files: []File{{Name: "tool", Src: "tool_1/bin/tool"}, {Name: "toolctl", Src: "tool_1/bin/toolctl"}, {Name: "tool-hard", Src: "tool_1/bin/tool-hard"}},
+				Files: []install.File{{Name: "tool", Src: "tool_1/bin/tool"}, {Name: "toolctl", Src: "tool_1/bin/toolctl"}, {Name: "tool-hard", Src: "tool_1/bin/tool-hard"}},
 			},
 			want: map[string]string{"tool": "tool_1/bin/tool", "toolctl": "tool_1/bin/toolctl", "tool-hard": "tool_1/bin/tool-hard"},
 		},
@@ -194,8 +191,8 @@ func TestInstall(t *testing.T) {
 				files:    map[string][]byte{"raw_linux": raw, "checksums.txt": fmt.Appendf(nil, "%s  raw_linux\n%s  other\n", sha256Hex(raw), sha256Hex(nil))},
 			},
 			pkg: Package{
-				Name: "acme/raw", Version: "1.0.0", Type: TypeGitHubRelease, Owner: "acme", Repo: "raw", Asset: "raw_linux", Format: FormatRaw,
-				Files: []File{{Name: "raw", Src: "raw_linux"}}, ChecksumAlgorithm: "sha256",
+				Name: "acme/raw", Version: "1.0.0", Type: TypeGitHubRelease, Owner: "acme", Repo: "raw", Asset: "raw_linux", Format: install.FormatRaw,
+				Files: []install.File{{Name: "raw", Src: "raw_linux"}}, ChecksumAlgorithm: "sha256",
 			},
 			want: map[string]string{"raw": "raw_linux"},
 		},
@@ -204,7 +201,7 @@ func TestInstall(t *testing.T) {
 			forge: forge{files: map[string][]byte{"z.zip": zipBody, "z.zip.sha512": []byte(sha512Hex(zipBody) + "\n")}},
 			pkg: Package{
 				Name: "acme/z", Version: "1.0.0", Type: TypeHTTP, Asset: "z.zip", Format: "zip",
-				Files: []File{{Name: "zt", Src: "z/zt"}}, ChecksumAlgorithm: "sha512",
+				Files: []install.File{{Name: "zt", Src: "z/zt"}}, ChecksumAlgorithm: "sha512",
 			},
 			want: map[string]string{"zt": "z/zt"},
 		},
@@ -216,7 +213,7 @@ func TestInstall(t *testing.T) {
 			},
 			pkg: Package{
 				Name: "acme/gzt", Version: "1.0.0", Type: TypeGitHubRelease, Owner: "acme", Repo: "gzt", Asset: "gzt-linux.gz", Format: "gz",
-				Files: []File{{Name: "gzt", Src: "gzt-linux"}},
+				Files: []install.File{{Name: "gzt", Src: "gzt-linux"}},
 			},
 			want: map[string]string{"gzt": "gzt-linux"},
 		},
@@ -235,7 +232,7 @@ func TestInstall(t *testing.T) {
 				}
 			}
 			dir := filepath.Join(t.TempDir(), "pkg")
-			got, err := install(t.Context(), installer(srv), &p, dir)
+			got, err := checkedInstall(t.Context(), installer(srv), &p, dir)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -274,8 +271,8 @@ func TestInstallRefused(t *testing.T) {
 				releases: map[string]any{"/repos/acme/tool/releases/tags/v1.0.0": release([2]string{"tool.tar.gz", "sha256:" + sha256Hex([]byte("other"))})},
 				files:    map[string][]byte{"tool.tar.gz": tgz},
 			},
-			want: ErrChecksum,
-			says: ErrDownload.Error(),
+			want: install.ErrChecksum,
+			says: install.ErrDownload.Error(),
 		},
 		{
 			name:  "a version with no release",
@@ -319,7 +316,7 @@ func TestInstallRefused(t *testing.T) {
 				releases: map[string]any{"/repos/acme/tool/releases/tags/v1.0.0": release([2]string{"tool.tar.gz", "sha256:" + sha256Hex(tgz)})},
 				files:    map[string][]byte{"tool.tar.gz": tgz},
 			},
-			pkg:  Package{Files: []File{{Name: "missing", Src: "bin/missing"}}},
+			pkg:  Package{Files: []install.File{{Name: "missing", Src: "bin/missing"}}},
 			says: "bin/missing is not in the download",
 		},
 	}
@@ -328,7 +325,7 @@ func TestInstallRefused(t *testing.T) {
 			srv := tt.forge.serve(t)
 			p := Package{
 				Name: "acme/tool", Version: "v1.0.0", Type: TypeGitHubRelease, Owner: "acme", Repo: "tool", Asset: "tool.tar.gz",
-				URL: srv.URL + "/dl/tool.tar.gz", Format: "tar.gz", Files: []File{{Name: "tool", Src: "tool"}},
+				URL: srv.URL + "/dl/tool.tar.gz", Format: "tar.gz", Files: []install.File{{Name: "tool", Src: "tool"}},
 			}
 			if tt.pkg.Files != nil {
 				p.Files = tt.pkg.Files
@@ -338,7 +335,7 @@ func TestInstallRefused(t *testing.T) {
 				p.ChecksumURL = srv.URL + "/dl/checksums.txt"
 			}
 			dir := filepath.Join(t.TempDir(), "pkg")
-			_, err := install(t.Context(), installer(srv), &p, dir)
+			_, err := checkedInstall(t.Context(), installer(srv), &p, dir)
 			if err == nil {
 				t.Fatal("Install succeeded")
 			}
@@ -370,7 +367,7 @@ func TestInstallRetry(t *testing.T) {
 	t.Cleanup(stale.Close)
 	p := &Package{
 		Name: "acme/tool", Version: "v1.0.0", Type: TypeGitHubRelease, Owner: "acme", Repo: "tool", Asset: "tool.tar.gz",
-		URL: srv.URL + "/dl/tool.tar.gz", Format: "tar.gz", Files: []File{{Name: "tool", Src: "tool"}},
+		URL: srv.URL + "/dl/tool.tar.gz", Format: "tar.gz", Files: []install.File{{Name: "tool", Src: "tool"}},
 	}
 	in := installer(srv)
 	sum, err := in.Checksum(t.Context(), p)
@@ -380,7 +377,7 @@ func TestInstallRetry(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "pkg")
 	cached := *in
 	cached.Downloads = &http.Client{Transport: redirectTo(stale.URL)}
-	if _, err := cached.Install(t.Context(), p, sum, dir); !errors.Is(err, ErrDownload) || !errors.Is(err, ErrChecksum) {
+	if _, err := cached.Install(t.Context(), p, sum, dir); !errors.Is(err, install.ErrDownload) || !errors.Is(err, install.ErrChecksum) {
 		t.Fatalf("Install from a stale source = %v, want a failed download", err)
 	}
 	got, err := in.Install(t.Context(), p, sum, dir)
@@ -399,188 +396,4 @@ func (r redirectTo) RoundTrip(req *http.Request) (*http.Response, error) {
 	req = req.Clone(req.Context())
 	req.URL.Scheme, req.URL.Host = "http", strings.TrimPrefix(string(r), "http://")
 	return http.DefaultTransport.RoundTrip(req)
-}
-
-func TestUnpackFormats(t *testing.T) {
-	tarBody := tarball(t, file("bin/tool", "tool"))
-	var xzBody, zstBody bytes.Buffer
-	xw, err := xz.NewWriter(&xzBody)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := xw.Write(tarBody); err != nil {
-		t.Fatal(err)
-	}
-	if err := xw.Close(); err != nil {
-		t.Fatal(err)
-	}
-	zw, err := zstd.NewWriter(&zstBody)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := zw.Write(tarBody); err != nil {
-		t.Fatal(err)
-	}
-	if err := zw.Close(); err != nil {
-		t.Fatal(err)
-	}
-	for format, body := range map[string][]byte{"tar": tarBody, "tgz": gzipped(t, tarBody), "tar.xz": xzBody.Bytes(), "tar.zst": zstBody.Bytes()} {
-		t.Run(format, func(t *testing.T) {
-			dir := t.TempDir()
-			download := filepath.Join(dir, "download")
-			if err := os.WriteFile(download, body, 0o644); err != nil {
-				t.Fatal(err)
-			}
-			root := filepath.Join(dir, "root")
-			if err := os.Mkdir(root, 0o755); err != nil {
-				t.Fatal(err)
-			}
-			if err := unpack(t.Context(), download, format, "tool."+format, root); err != nil {
-				t.Fatal(err)
-			}
-			if b, err := os.ReadFile(filepath.Join(root, "bin", "tool")); err != nil || string(b) != "tool" {
-				t.Errorf("bin/tool = %q, %v", b, err)
-			}
-		})
-	}
-}
-
-func TestUnpackRefused(t *testing.T) {
-	tests := []struct {
-		name    string
-		entries []entry
-		says    string
-	}{
-		{"a path out of the download", []entry{file("../evil", "x")}, "not a path within"},
-		{"an absolute path", []entry{file("/etc/evil", "x")}, "not a path within"},
-		{"a link out of the download", []entry{{name: "out", typ: tar.TypeSymlink, link: "../../evil"}}, "leads out"},
-		{"an absolute link", []entry{{name: "out", typ: tar.TypeSymlink, link: "/etc"}}, "leads out"},
-		{
-			"a write through a link",
-			[]entry{{name: "sub/", typ: tar.TypeDir, mode: 0o755}, {name: "via", typ: tar.TypeSymlink, link: "sub"}, file("via/evil", "x")},
-			"as a file and a directory",
-		},
-		{"a hard link to nothing written", []entry{{name: "hard", typ: tar.TypeLink, link: "missing"}}, "not a file earlier"},
-		{"a file over a directory", []entry{{name: "d/", typ: tar.TypeDir, mode: 0o755}, file("d", "x")}, "as a directory and a file"},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			dir := t.TempDir()
-			download := filepath.Join(dir, "download")
-			if err := os.WriteFile(download, tarball(t, tt.entries...), 0o644); err != nil {
-				t.Fatal(err)
-			}
-			root := filepath.Join(dir, "root")
-			if err := os.Mkdir(root, 0o755); err != nil {
-				t.Fatal(err)
-			}
-			err := unpack(t.Context(), download, "tar", "x.tar", root)
-			if err == nil || !strings.Contains(err.Error(), tt.says) {
-				t.Errorf("unpack error = %v, want it to say %q", err, tt.says)
-			}
-			if _, err := os.Lstat(filepath.Join(dir, "evil")); err == nil {
-				t.Error("an entry was written out of the download")
-			}
-		})
-	}
-}
-
-// TestCommandOutOfDownload refuses a command whose path resolves out of
-// the download through links each of which, read alone, stays within it.
-func TestCommandOutOfDownload(t *testing.T) {
-	dir := t.TempDir()
-	download := filepath.Join(dir, "download")
-	entries := []entry{{name: "here", typ: tar.TypeSymlink, link: "."}, {name: "cmd", typ: tar.TypeSymlink, link: "here/../secret"}}
-	if err := os.WriteFile(download, tarball(t, entries...), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(dir, "secret"), []byte("x"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	root := filepath.Join(dir, "root")
-	if err := os.Mkdir(root, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := unpack(t.Context(), download, "tar", "x.tar", root); err != nil {
-		t.Fatal(err)
-	}
-	if err := command(root, "cmd"); err == nil || !strings.Contains(err.Error(), "leads out") {
-		t.Errorf("command error = %v, want it to lead out of the download", err)
-	}
-}
-
-// TestUnpackBounded: what an archive decompresses to is bounded, the
-// bodies of the entries it leaves out included.
-func TestUnpackBounded(t *testing.T) {
-	limit, most := int64(tuning.Get().Aqua.MaxUnpackedBytes), tuning.Get().Aqua.MaxEntries
-	body := strings.Repeat("x", 4<<10)
-	root := entry{name: "./", typ: tar.TypeDir, mode: 0o755}
-	for _, tt := range []struct {
-		name    string
-		bytes   int64
-		entries int
-		archive []entry
-		says    string
-	}{
-		{"a file", 1 << 10, most, []entry{file("big", body)}, "over 1024 bytes"},
-		{"an entry left out", 1 << 10, most, []entry{{name: "contiguous", body: body, typ: tar.TypeCont, mode: 0o644}}, "over 1024 bytes"},
-		{"the root, again", limit, 3, []entry{root, root, root, root}, "over 3 entries"},
-	} {
-		t.Run(tt.name, func(t *testing.T) {
-			tuning.Override(t, func(v *tuning.Values) {
-				v.Aqua.MaxUnpackedBytes, v.Aqua.MaxEntries = tuning.ByteSize(tt.bytes), tt.entries
-			})
-			dir := t.TempDir()
-			download := filepath.Join(dir, "download")
-			if err := os.WriteFile(download, gzipped(t, tarball(t, tt.archive...)), 0o644); err != nil {
-				t.Fatal(err)
-			}
-			root := filepath.Join(dir, "root")
-			if err := os.Mkdir(root, 0o755); err != nil {
-				t.Fatal(err)
-			}
-			if err := unpack(t.Context(), download, "tar.gz", "x.tar.gz", root); err == nil || !strings.Contains(err.Error(), tt.says) {
-				t.Errorf("unpack error = %v, want %q", err, tt.says)
-			}
-		})
-	}
-}
-
-func TestUnpackCanceled(t *testing.T) {
-	dir := t.TempDir()
-	download := filepath.Join(dir, "download")
-	if err := os.WriteFile(download, tarball(t, file("tool", "tool")), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	ctx, cancel := context.WithCancel(t.Context())
-	cancel()
-	if err := unpack(ctx, download, "tar", "x.tar", dir); !errors.Is(err, context.Canceled) {
-		t.Errorf("unpack error = %v, want it canceled", err)
-	}
-}
-
-// TestGetLimit: a body at the limit is read, and one a byte over it refused.
-func TestGetLimit(t *testing.T) {
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte("abcd")) }))
-	defer srv.Close()
-	if body, err := get(t.Context(), srv.Client(), srv.URL, nil, 4); err != nil || string(body) != "abcd" {
-		t.Fatalf("get at the limit = %q, %v", body, err)
-	}
-	if _, err := get(t.Context(), srv.Client(), srv.URL, nil, 3); err == nil || !strings.Contains(err.Error(), "over 3 bytes") {
-		t.Fatalf("get over the limit = %v, want it refused", err)
-	}
-}
-
-// TestBoundedAtTheLimit: a reader whose end comes on a read of its own is
-// read whole at exactly the limit, and refused a byte over it.
-func TestBoundedAtTheLimit(t *testing.T) {
-	for _, tt := range []struct {
-		limit int64
-		fails bool
-	}{{4, false}, {3, true}} {
-		got, err := io.ReadAll(&bounded{r: strings.NewReader("abcd"), limit: tt.limit, left: tt.limit})
-		if (err != nil) != tt.fails || !tt.fails && string(got) != "abcd" {
-			t.Fatalf("limit %d: read %q, %v; want a failure: %v", tt.limit, got, err, tt.fails)
-		}
-	}
 }

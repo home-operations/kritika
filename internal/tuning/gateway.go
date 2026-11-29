@@ -192,7 +192,9 @@ func (e Egress) S3UploadDeadline(size int64) time.Duration {
 	return e.S3UploadTimeout + time.Duration(size/int64(e.S3UploadRate))*time.Second
 }
 
-// Aqua holds the tunable values of package aqua.
+// Aqua holds the tunable values of package aqua, and of what a repository's
+// tool from any source takes to install, which packages install and packslip
+// read too.
 type Aqua struct {
 	// MaxRegistryBytes bounds a fetch of the aqua registry, by the gateway
 	// from its source and by a runner from the gateway: many times its
