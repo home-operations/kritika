@@ -17,28 +17,41 @@ import (
 	"strings"
 	"time"
 
+	"golang.org/x/sync/errgroup"
+
 	"github.com/home-operations/kritika/internal/aqua"
 	"github.com/home-operations/kritika/internal/configfile"
+	"github.com/home-operations/kritika/internal/install"
+	"github.com/home-operations/kritika/internal/packslip"
 	"github.com/home-operations/kritika/internal/repoconfig"
 	"github.com/home-operations/kritika/internal/runspec"
 	"github.com/home-operations/kritika/internal/tuning"
 )
 
-// fetchRegistry fetches the aqua registry the run's gateway keeps, and
-// githubAPI is where the GitHub REST API is. Variables for the tests.
+// fetchRegistry fetches the aqua registry the run's gateway keeps,
+// resolvePackslip resolves a project's release by its packslip, and githubAPI
+// is where the GitHub REST API is. Variables for the tests.
 var (
 	fetchRegistry = func(ctx context.Context, gatewayURL, gatewayToken string) (*aqua.Registry, error) {
 		return aqua.FetchRegistry(ctx, http.DefaultClient, strings.TrimSuffix(gatewayURL, "/")+runspec.AquaRegistryPath,
 			http.Header{"Authorization": {tuning.BearerPrefix + gatewayToken}})
 	}
+	resolvePackslip = func(ctx context.Context, s *packslip.Source, project, tag string, host packslip.Platform) (*packslip.Package, error) {
+		return s.Resolve(ctx, project, tag, host)
+	}
 	githubAPI = tuning.GitHubAPIURL
 )
 
-// repoTool is one of the repository's tools.
+// repoTool is one of the repository's tools, resolved for the runner's
+// platform by the source that its name leads with.
 type repoTool struct {
-	// name is the tool as .kritika.yaml declares it.
-	name string
-	pkg  *aqua.Package
+	// name is the tool as .kritika.yaml declares it, version the release
+	// it is resolved at and asset its download's file name.
+	name, version, asset string
+	// checksum is what the download must match, and install installs the
+	// tool into dir once the download, fetched with downloads, matches it.
+	checksum func(ctx context.Context) (install.Sum, error)
+	install  func(ctx context.Context, downloads *http.Client, sum install.Sum, dir string) (map[string]string, error)
 	// dir is where it installs, and commands where its commands are once
 	// it has.
 	dir      string
@@ -77,9 +90,12 @@ type download struct {
 	note   string
 }
 
-// newRepoTools resolves tools, the repository's, in the aqua registry that
-// the run's gateway at gatewayURL keeps, read with the run's gatewayToken, to
-// install under home. env is the commands' environment, through whose
+// newRepoTools resolves tools, the repository's, to install under home: an
+// aqua registry package in the registry that the run's gateway at gatewayURL
+// keeps, read with the run's gatewayToken, and a project by the packslip
+// that its release carries. A registry that cannot be read leaves its
+// packages not offered, and the projects resolve all the same. env is the
+// commands' environment, through whose
 // proxy, the gateway, a tool's download reaches its host. cacheLocked says
 // the gateway keeps a checked download, which a tool's then goes through
 // first. credentialed names the commands that run with one of the run's
@@ -98,15 +114,26 @@ func newRepoTools(
 		r.cache = proxiedClient(plain).Transport
 	}
 	r.installer = &aqua.Installer{Client: r.direct, APIURL: githubAPI, Token: token, Logger: logger}
-	registry, err := within(ctx, func(ctx context.Context) (*aqua.Registry, error) {
-		return fetchRegistry(ctx, gatewayURL, gatewayToken)
-	})
-	if err != nil {
-		return nil, nil, fmt.Errorf("runner: %w", err)
+	names := slices.Sorted(maps.Keys(tools))
+	var registry *aqua.Registry
+	var registryErr error
+	if slices.ContainsFunc(names, func(name string) bool { return strings.HasPrefix(name, repoconfig.AquaPrefix) }) {
+		registry, registryErr = within(ctx, func(ctx context.Context) (*aqua.Registry, error) {
+			return fetchRegistry(ctx, gatewayURL, gatewayToken)
+		})
 	}
-	platform := aqua.Platform{OS: runtime.GOOS, Arch: runtime.GOARCH, LibC: libc()}
-	for i, name := range slices.Sorted(maps.Keys(tools)) {
-		pkg, err := registry.Resolve(strings.TrimPrefix(name, repoconfig.ToolPrefix), tools[name], platform)
+	slips := r.packslips(ctx, tools, names)
+	for i, name := range names {
+		t := &repoTool{name: name, version: tools[name], dir: filepath.Join(home, "tools", strconv.Itoa(i))}
+		var files []install.File
+		switch {
+		case strings.HasPrefix(name, repoconfig.PackslipPrefix):
+			files, err = r.packslip(t, slips[i])
+		case registryErr != nil:
+			err = registryErr
+		default:
+			files, err = r.aqua(t, registry)
+		}
 		switch {
 		case errors.Is(err, aqua.ErrNotFound):
 			notes = append(notes, fmt.Sprintf("tools: %s not offered: it is not in the aqua registry", name))
@@ -115,8 +142,7 @@ func newRepoTools(
 			notes = append(notes, fmt.Sprintf("tools: %s not offered: %v", name, err))
 			continue
 		}
-		t := &repoTool{name: name, pkg: pkg, dir: filepath.Join(home, "tools", strconv.Itoa(i))}
-		for _, f := range pkg.Files {
+		for _, f := range files {
 			switch other := r.byCommand[f.Name]; {
 			case other != nil:
 				notes = append(notes, fmt.Sprintf("tools: %s does not offer %s: %s offers it already", name, f.Name, other.name))
@@ -135,6 +161,94 @@ func newRepoTools(
 		return nil, notes, fmt.Errorf("runner: tools: %w", err)
 	}
 	return r, notes, nil
+}
+
+// aqua resolves t in registry, and returns its commands.
+func (r *repoTools) aqua(t *repoTool, registry *aqua.Registry) ([]install.File, error) {
+	platform := aqua.Platform{OS: runtime.GOOS, Arch: runtime.GOARCH, LibC: libc()}
+	pkg, err := registry.Resolve(strings.TrimPrefix(t.name, repoconfig.AquaPrefix), t.version, platform)
+	if err != nil {
+		return nil, err
+	}
+	t.asset = pkg.Asset
+	t.checksum = func(ctx context.Context) (install.Sum, error) { return r.installer.Checksum(ctx, pkg) }
+	t.install = func(ctx context.Context, downloads *http.Client, sum install.Sum, dir string) (map[string]string, error) {
+		in := *r.installer
+		in.Downloads = downloads
+		return in.Install(ctx, pkg, sum, dir)
+	}
+	return pkg.Files, nil
+}
+
+// slip is a project's release as its packslip resolves it, or why it does
+// not.
+type slip struct {
+	pkg *packslip.Package
+	err error
+}
+
+// How projects' releases are looked up: packslipLookups at once, each with
+// one part in packslipWaves of Runner.InstallTimeout from when it starts.
+const (
+	packslipLookups = 8
+	packslipWaves   = 8
+)
+
+// packslips resolves each tool of names that a packslip describes, the
+// release of its project that its version tags, and returns them as names
+// has them. That takes the GitHub API's account of the release and the
+// packslip itself: a tool's commands are in no registry, only in what its
+// release signs.
+//
+// All the lookups share one Runner.InstallTimeout, so releases that stall
+// hold the review's start up once, not once each. They run packslipLookups
+// at a time, which bounds what a long list of tools asks of the gateway and
+// keeps in memory at once. Each has its own, shorter time from when it
+// starts. So lookups that stall give their places up while those that wait
+// behind them still have time.
+func (r *repoTools) packslips(ctx context.Context, tools repoconfig.Tools, names []string) []slip {
+	timeout := tuning.Get().Runner.InstallTimeout
+	ctx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+	source := &packslip.Source{Client: r.direct, APIURL: r.installer.APIURL, Token: r.installer.Token}
+	platform := packslip.Platform{OS: runtime.GOOS, Arch: runtime.GOARCH, LibC: libc()}
+	slips := make([]slip, len(names))
+	var g errgroup.Group
+	g.SetLimit(packslipLookups)
+	for i, name := range names {
+		project, ok := strings.CutPrefix(name, repoconfig.PackslipPrefix)
+		if !ok {
+			continue
+		}
+		g.Go(func() error {
+			ctx, cancel := context.WithTimeout(ctx, timeout/packslipWaves)
+			defer cancel()
+			slips[i].pkg, slips[i].err = resolvePackslip(ctx, source, project, tools[name], platform)
+			return nil
+		})
+	}
+	// A lookup's failure is its own tool's, kept in its slip.
+	_ = g.Wait()
+	return slips
+}
+
+// packslip is t as s, its project's release, resolved, and returns its
+// commands.
+func (r *repoTools) packslip(t *repoTool, s slip) ([]install.File, error) {
+	pkg, err := s.pkg, s.err
+	if err != nil {
+		return nil, err
+	}
+	if pkg.Requires != "" {
+		r.logger.Warn("tool offered without a check of what its packslip requires of the host", "tool", t.name, "version", t.version,
+			"requires", pkg.Requires)
+	}
+	t.asset = pkg.Asset
+	t.checksum = func(context.Context) (install.Sum, error) { return pkg.Sum, nil }
+	t.install = func(ctx context.Context, downloads *http.Client, _ install.Sum, dir string) (map[string]string, error) {
+		return pkg.Install(ctx, downloads, dir)
+	}
+	return pkg.Files, nil
 }
 
 // libc is the C library of the runner's image as aqua names it: musl
@@ -170,7 +284,7 @@ func proxiedClient(proxy string) *http.Client {
 // rewrites, the download goes as the plain HTTP request that the gateway
 // upgrades. That request names sum as the digest that the cache keeps the
 // download by. For any other URL, it goes as is.
-func cachedClient(proxy http.RoundTripper, sum aqua.Sum) *http.Client {
+func cachedClient(proxy http.RoundTripper, sum install.Sum) *http.Client {
 	return &http.Client{Transport: digestNaming{proxy, sum.Algorithm + ":" + sum.Hex}}
 }
 
@@ -258,8 +372,9 @@ func (r *repoTools) resolveWith(onPath map[string]string, env []string) func(con
 }
 
 // install installs t and links the commands it offers from bin. The runner
-// makes sure that the download matches a checksum fetched apart from it,
-// around the cache. The download first comes through the gateway's cache,
+// makes sure that the download matches a checksum that came apart from it,
+// around the cache: the one an aqua registry package's release publishes, or
+// the one a packslip signs. The download first comes through the gateway's cache,
 // while the gateway keeps checked downloads. If that fails, it comes around
 // the cache, in case the gateway's own fetch is what the origin refuses. The
 // lookup and each attempt have Runner.InstallTimeout of their own, so one that
@@ -274,7 +389,7 @@ func (r *repoTools) install(ctx context.Context, t *repoTool) error {
 	if err := os.RemoveAll(t.dir); err != nil {
 		return fmt.Errorf("%s could not be installed: %w", t.name, err)
 	}
-	sum, err := within(ctx, func(ctx context.Context) (aqua.Sum, error) { return r.installer.Checksum(ctx, t.pkg) })
+	sum, err := within(ctx, t.checksum)
 	var downloads []download
 	if r.cache != nil {
 		downloads = append(downloads, download{cachedClient(r.cache, sum), ""})
@@ -283,14 +398,14 @@ func (r *repoTools) install(ctx context.Context, t *repoTool) error {
 	var commands map[string]string
 	attempt := 0
 	for ; err == nil; attempt++ {
-		in := *r.installer
-		in.Downloads = downloads[attempt].client
-		commands, err = within(ctx, func(ctx context.Context) (map[string]string, error) { return in.Install(ctx, t.pkg, sum, t.dir) })
-		if err == nil || attempt == len(downloads)-1 || !errors.Is(err, aqua.ErrDownload) || ctx.Err() != nil {
+		commands, err = within(ctx, func(ctx context.Context) (map[string]string, error) {
+			return t.install(ctx, downloads[attempt].client, sum, t.dir)
+		})
+		if err == nil || attempt == len(downloads)-1 || !errors.Is(err, install.ErrDownload) || ctx.Err() != nil {
 			break
 		}
 		r.logger.Warn("tool not installed from the gateway's cache, "+downloads[attempt+1].note,
-			"tool", t.name, "version", t.pkg.Version, "error", err)
+			"tool", t.name, "version", t.version, "error", err)
 		err = nil
 	}
 	switch {
@@ -298,18 +413,18 @@ func (r *repoTools) install(ctx context.Context, t *repoTool) error {
 	case ctx.Err() != nil:
 		return ctx.Err()
 	case errors.Is(err, context.DeadlineExceeded):
-		r.logger.Warn("tool not installed", "tool", t.name, "version", t.pkg.Version, "error", err)
+		r.logger.Warn("tool not installed", "tool", t.name, "version", t.version, "error", err)
 		return fmt.Errorf("%s could not be installed: stopped after %s", t.name, tuning.Get().Runner.InstallTimeout)
 	default:
-		r.logger.Warn("tool not installed", "tool", t.name, "version", t.pkg.Version, "error", err)
+		r.logger.Warn("tool not installed", "tool", t.name, "version", t.version, "error", err)
 		return fmt.Errorf("%s could not be installed: %w", t.name, err)
 	}
 	if err := r.link(t, commands); err != nil {
-		r.logger.Warn("tool not installed: its commands could not be linked", "tool", t.name, "version", t.pkg.Version, "error", err)
+		r.logger.Warn("tool not installed: its commands could not be linked", "tool", t.name, "version", t.version, "error", err)
 		return fmt.Errorf("%s could not be installed: %w", t.name, err)
 	}
 	t.commands = commands
-	r.logger.Info("tool installed", "tool", t.name, "version", t.pkg.Version, "asset", t.pkg.Asset,
+	r.logger.Info("tool installed", "tool", t.name, "version", t.version, "asset", t.asset,
 		"gateway_cache", r.cache != nil && attempt == 0, "elapsed", time.Since(started).Round(time.Millisecond))
 	return nil
 }

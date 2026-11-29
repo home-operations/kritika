@@ -213,7 +213,7 @@ run = "helm template kritika charts/kritika --values charts/kritika/ci/lint-valu
 description = "Regenerate the chart's README and values.schema.json, and fetch Sigstore's trusted root"
 run = [
   "scripts/generate-chart.sh",
-  "go run ./scripts/trustedroot internal/aqua/trusted_root.json",
+  "go run ./scripts/trustedroot internal/install/trusted_root.json",
 ]
 
 [tasks.generate-check]

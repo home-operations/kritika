@@ -3,7 +3,6 @@ package aqua
 import (
 	"bytes"
 	"context"
-	_ "embed"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -14,33 +13,17 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"sync"
 
 	"github.com/aquaproj/aqua/v2/pkg/config/registry"
 	"github.com/aquaproj/aqua/v2/pkg/template"
 	"github.com/klauspost/compress/snappy"
 	"github.com/sigstore/sigstore-go/pkg/bundle"
 	"github.com/sigstore/sigstore-go/pkg/fulcio/certificate"
-	"github.com/sigstore/sigstore-go/pkg/root"
 	"github.com/sigstore/sigstore-go/pkg/verify"
 
+	"github.com/home-operations/kritika/internal/install"
 	"github.com/home-operations/kritika/internal/tuning"
 )
-
-// trustedRootJSON is Sigstore's public-good trusted root, which
-// scripts/trustedroot fetches from Sigstore's TUF repository: what a
-// Sigstore bundle is verified against, offline.
-//
-//go:embed trusted_root.json
-var trustedRootJSON []byte
-
-var sigstoreVerifier = sync.OnceValues(func() (*verify.Verifier, error) {
-	tr, err := root.NewTrustedRootFromJSON(trustedRootJSON)
-	if err != nil {
-		return nil, err
-	}
-	return verify.NewVerifier(tr, verify.WithSignedCertificateTimestamps(1), verify.WithTransparencyLog(1), verify.WithObserverTimestamps(1))
-})
 
 // ErrSignature is a download, or its checksum file, with a signature the
 // registry declares that does not verify.
@@ -235,7 +218,7 @@ func (in *Installer) bundle(ctx context.Context, p *Package, d *registry.Downloa
 	if err != nil {
 		return nil, false, err
 	}
-	data, err := get(ctx, in.Client, url, nil, int64(tuning.Get().Aqua.MaxSignatureBytes))
+	data, err := install.Get(ctx, in.Client, url, nil, int64(tuning.Get().Aqua.MaxSignatureBytes))
 	if err != nil {
 		return nil, false, err
 	}
@@ -268,7 +251,7 @@ func parseBundle(data []byte) (*bundle.Bundle, bool, error) {
 // digest, by identity. When predicateTypes are given, it also makes sure that
 // b attests a statement of one of them.
 func verifyBundle(b *bundle.Bundle, digest []byte, identity verify.CertificateIdentity, predicateTypes []string) error {
-	v, err := sigstoreVerifier()
+	v, err := install.SigstoreVerifier()
 	if err != nil {
 		return err
 	}
@@ -292,7 +275,7 @@ func (in *Installer) minisign(ctx context.Context, p *Package, m *registry.Minis
 	if err != nil {
 		return "", err
 	}
-	sig, err := get(ctx, in.Client, url, nil, int64(tuning.Get().Aqua.MaxSignatureBytes))
+	sig, err := install.Get(ctx, in.Client, url, nil, int64(tuning.Get().Aqua.MaxSignatureBytes))
 	if err != nil {
 		return "", err
 	}
@@ -340,8 +323,8 @@ func (in *Installer) attestations(ctx context.Context, p *Package, a *registry.G
 	if in.Token != "" {
 		header.Set("Authorization", tuning.BearerPrefix+in.Token)
 	}
-	body, err := get(ctx, in.Client, url, header, int64(tuning.Get().Aqua.MaxSignatureBytes))
-	if errors.Is(err, errNotFound) {
+	body, err := install.Get(ctx, in.Client, url, header, int64(tuning.Get().Aqua.MaxSignatureBytes))
+	if errors.Is(err, install.ErrNotFound) {
 		return "", fmt.Errorf("%w: %s has no attestation of it", ErrSignature, repo)
 	}
 	if err != nil {
@@ -432,7 +415,7 @@ func (in *Installer) attestationBundle(ctx context.Context, inline json.RawMessa
 	if _, err := httpsURL(url); err != nil {
 		return nil, false, err
 	}
-	compressed, err := get(ctx, in.Client, url, nil, int64(tuning.Get().Aqua.MaxSignatureBytes))
+	compressed, err := install.Get(ctx, in.Client, url, nil, int64(tuning.Get().Aqua.MaxSignatureBytes))
 	if err != nil {
 		return nil, false, fmt.Errorf("attestation bundle: %w", err)
 	}
@@ -535,7 +518,7 @@ func (p *Package) fileURL(d *registry.DownloadedFile) (string, error) {
 		if name == "" || strings.Contains(name, "/") {
 			return "", fmt.Errorf("asset %q is not a file name", name)
 		}
-		return releaseURL(owner, repo, p.Version, name), nil
+		return install.ReleaseURL(owner, repo, p.Version, name), nil
 	case TypeHTTP:
 		if d.URL == nil {
 			return "", errors.New("a file at a URL names no URL")

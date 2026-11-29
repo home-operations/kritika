@@ -748,12 +748,25 @@ A repository adds tools for its own reviews under `tools`. kritika reads
 the key from the merge base like the rest of the file. So a pull request
 that changes it uses the previously merged version for its own review.
 
-Each entry is a package of the
-[aqua registry](https://github.com/aquaproj/aqua-registry), named `aqua:`
-and the package's name, with the tag of the release to run. A package's
-name is its repository's owner and name, with a path for one of several
-tools a repository releases, such as `aqua:apple/pkl-go/pkl-gen-go`. The
-commands a tool offers are the ones the registry names for it.
+Each entry names a tool by its source, with the tag of the release to run.
+There are two sources.
+
+An entry that starts with `aqua:` is a package of the
+[aqua registry](https://github.com/aquaproj/aqua-registry), by the
+package's name. A package's name is its repository's owner and name, with
+a path for one of several tools a repository releases, such as
+`aqua:apple/pkl-go/pkl-gen-go`. The commands a tool offers are the ones the
+registry names for it.
+
+An entry that starts with `packslip:` is a project on GitHub whose release
+carries a [packslip](https://packslip.dev). A packslip is a statement of a
+release's files that the release's workflow signs. It names the download for
+each platform, the commands in that download and the digest that the
+download must match. The project's name is `github.com`, the repository's
+owner and its name, such as `packslip:github.com/home-operations/flate`. A
+repository that releases several tools adds the tool's path, such as
+`packslip:github.com/oxc-project/oxc/oxlint`. This source needs no registry,
+so it serves a tool that the aqua registry does not have.
 
 The repository's tools add to the image's commands: `curl`, `find`, `gh`,
 `grep` and `jq`. A tool that provides one of those commands replaces it,
@@ -761,9 +774,9 @@ The repository's tools add to the image's commands: `curl`, `find`, `gh`,
 
 ```yaml
 tools:
-  aqua:home-operations/flate: v0.6.5
   aqua:BurntSushi/ripgrep: 15.1.0
   aqua:kubernetes-sigs/kustomize: kustomize/v5.8.3
+  packslip:github.com/home-operations/flate: v0.8.1
 ```
 
 Give each tool its release's tag as the release names it, a `v` or any
@@ -774,6 +787,8 @@ A tag the release does not have fails the install, which names it.
 A tool installs at the version given, on the first call that needs it.
 This can take a moment. A failed install fails that tool call without
 stopping the review.
+
+### Tools from the aqua registry
 
 The runner reads the registry from kritika's gateway. The gateway keeps
 aqua-registry's main branch, unless the admin's `aquaRegistryUrl` names
@@ -825,6 +840,57 @@ These are not offered, and the review's summary says why:
 - A command that another tool already offers, with the tools taken in the
   order of their names
 
+### Tools from a packslip
+
+When a review starts, the runner reads the release from the GitHub API and
+downloads the release's packslip. A tool's commands are in no registry, so
+the runner must read the packslip before it can offer them. The runner then
+makes sure of the following:
+
+- A GitHub Actions workflow run of the project's repository signed the
+  packslip, and Sigstore's transparency log holds that signature.
+- The packslip names its signer as the signing certificate does.
+- The packslip is of the project, and of the version that the tag names.
+  Where the packslip names the tag that it was built from, that is the tag
+  too.
+
+The runner reads the packslip through the gateway, before any tool call.
+So the release's host needs the admin's `egress.allow` permission
+([runner tools](/security/#runner-tools)), as it does for the download. For
+a GitHub release, that host is `release-assets.githubusercontent.com`. If a
+packslip names a download on another host, that host needs the permission
+too.
+
+The tag must name a version as the packslip specification reads tags. That
+is the version, with or without a leading `v`, and with or without the
+name of the repository or of the tool before it. Examples are `v0.8.1`,
+`jq-1.7.1` and `oxlint_v1.0.0`.
+
+The runner takes the download for its platform that the packslip names. On
+the first call that needs the tool, the runner makes sure that the download
+matches the size and the digest that the packslip signs for it. The runner
+does this before it unpacks anything of the download.
+
+kritika keeps nothing of a tool between reviews. So each review holds the
+packslip's signer to the repository's name alone, as a first install does.
+kritika does not read a signed list of withdrawn releases, and it does not
+check what a packslip says the host must provide. The runner's log names
+those requirements.
+
+A project that is not on GitHub fails the file, as a version with no digit
+does. That is a project on GitLab, or one named after its own domain.
+
+These are not offered, and the review's summary says why:
+
+- A release that carries no packslip of the project, or whose packslip
+  fails a check above
+- A tag that names no version, or another version or tag than the packslip
+  signs
+- A packslip with no download for the runner's platform in a format that
+  the runner unpacks, or with several that it cannot tell apart
+- A download for which the packslip names no command
+- A command that another tool already offers
+
 ### Updating tools with Renovate
 
 A [custom regex manager](https://docs.renovatebot.com/modules/manager/regex/)
@@ -833,8 +899,10 @@ and the GitHub repository for Renovate to follow:
 
 ```yaml
 tools:
+  # renovate: datasource=github-releases depName=BurntSushi/ripgrep
+  aqua:BurntSushi/ripgrep: 15.1.0
   # renovate: datasource=github-releases depName=home-operations/flate
-  aqua:home-operations/flate: v0.8.1
+  packslip:github.com/home-operations/flate: v0.8.1
 ```
 
 Then give Renovate the manager. It takes the tag as the version, so the
@@ -847,7 +915,7 @@ Then give Renovate the manager. It takes the tag as the version, so the
       "customType": "regex",
       "managerFilePatterns": ["/^\\.kritika\\.yaml$/"],
       "matchStrings": [
-        "# renovate: datasource=(?<datasource>\\S+) depName=(?<depName>\\S+)(?: versioning=(?<versioning>\\S+))?\\n\\s*\"?aqua:[^\"\\s]+\"?:[ \\t]*\"?(?<currentValue>[^\"\\s]+)\"?"
+        "# renovate: datasource=(?<datasource>\\S+) depName=(?<depName>\\S+)(?: versioning=(?<versioning>\\S+))?\\n\\s*\"?(?:aqua|packslip):[^\"\\s]+\"?:[ \\t]*\"?(?<currentValue>[^\"\\s]+)\"?"
       ],
       "versioningTemplate": "{{#if versioning}}{{{versioning}}}{{else}}semver{{/if}}"
     }

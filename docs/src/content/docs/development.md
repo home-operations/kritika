@@ -55,7 +55,7 @@ repository's `.kritika.yaml` add to the runner image's commands.
 
 `mise run generate` rebuilds the chart's README and schema from
 `values.yaml`, and fetches Sigstore's trusted root into
-`internal/aqua/trusted_root.json`. The Renovate regeneration workflow
+`internal/install/trusted_root.json`. The Renovate regeneration workflow
 commits all three.
 
 `mise run ui-lint` lints the dashboard with oxlint, and `mise run

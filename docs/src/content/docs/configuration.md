@@ -803,9 +803,10 @@ A `timeout` under 1s, which earlier releases took and then ran with no agent dea
 - The commands that the runner's `-tools` image offers are `curl`,
   `find`, `gh`, `grep` and `jq`. The
   [`tools`](/repository-config/#repository-tools) of a repository's
-  `.kritika.yaml` add packages of the aqua registry for that repository,
-  such as `helm` or `rg`. That file is read from the merge base. Each
-  package offers the commands that the registry names for it. On a
+  `.kritika.yaml` add tools for that repository, such as `helm` or `rg`.
+  They are packages of the aqua registry, or projects whose GitHub release
+  carries a packslip. That file is read from the merge base. Each tool
+  offers the commands that the registry or the packslip names for it. On a
   custom image, the five default commands are offered when found on
   `PATH`, and a repository's tools are offered as on any image. Tool
   install and command resolution failures also appear in the summary.
@@ -1116,7 +1117,7 @@ Egress holds the tunable values of package egress.
 
 #### `tuning.aqua`
 
-Aqua holds the tunable values of package aqua.
+Aqua holds the tunable values of package aqua, and of what a repository's tool from any source takes to install, which packages install and packslip read too.
 
 | Setting                            | Environment variable                          | Default  | Description                                                                                                                                                                   |
 | ---------------------------------- | --------------------------------------------- | -------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

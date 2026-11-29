@@ -7,3 +7,4 @@ charts/kritika/values.schema.json
 site/
 # Release files kept byte for byte as their publishers published them.
 internal/aqua/testdata/
+internal/packslip/testdata/

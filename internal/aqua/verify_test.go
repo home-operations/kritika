@@ -21,6 +21,7 @@ import (
 
 	"github.com/klauspost/compress/snappy"
 
+	"github.com/home-operations/kritika/internal/install"
 	"github.com/home-operations/kritika/internal/tuning"
 )
 
@@ -436,7 +437,7 @@ func TestInstallRefusesUnsigned(t *testing.T) {
 		t.Fatal(err)
 	}
 	dir := filepath.Join(t.TempDir(), "pkg")
-	_, err = in.Install(context.Background(), p, Sum{Algorithm: "sha256", Hex: sha256Hex(body)}, dir)
+	_, err = in.Install(context.Background(), p, install.Sum{Algorithm: "sha256", Hex: sha256Hex(body)}, dir)
 	if !errors.Is(err, ErrSignature) {
 		t.Fatalf("Install error = %v, want %v", err, ErrSignature)
 	}
