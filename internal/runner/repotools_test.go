@@ -274,8 +274,9 @@ func TestRepoToolsPackslip(t *testing.T) {
 // TestRepoToolsSourcesApart: a registry that cannot be read takes the aqua
 // registry's packages with it and no project's. Lookups of projects that
 // stall share one Runner.InstallTimeout, so the review starts after one of
-// them, not after one for each. They all run at once, so a project that
-// sorts after them still resolves, however many stall.
+// them, not after one for each. A lookup that stalls gives its place up
+// before that timeout is spent, so a project that waits behind more of them
+// than run at once still resolves.
 func TestRepoToolsSourcesApart(t *testing.T) {
 	tuning.Override(t, func(v *tuning.Values) { v.Runner.InstallTimeout = 200 * time.Millisecond })
 	fetch, resolve := fetchRegistry, resolvePackslip
@@ -286,12 +287,14 @@ func TestRepoToolsSourcesApart(t *testing.T) {
 	resolvePackslip = func(ctx context.Context, _ *packslip.Source, project, tag string, _ packslip.Platform) (*packslip.Package, error) {
 		if project != "github.com/acme/z-tool" {
 			<-ctx.Done()
+		}
+		if ctx.Err() != nil {
 			return nil, fmt.Errorf("packslip: %s@%s: %w", project, tag, ctx.Err())
 		}
 		return &packslip.Package{Project: project, Tag: tag,
 			Asset: "z-tool", Format: install.FormatRaw, Files: []install.File{{Name: "z-tool", Src: "z-tool"}}}, nil
 	}
-	const stalled = 12
+	const stalled = packslipLookups + 4
 	tools := repoconfig.Tools{"aqua:acme/repo-tool": "v1.0.0", "packslip:github.com/acme/z-tool": "v1.0.0"}
 	want := make([]string, 0, stalled+1)
 	want = append(want, "tools: aqua:acme/repo-tool not offered: aqua: registry: 503 Service Unavailable")

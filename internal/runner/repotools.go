@@ -15,8 +15,9 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"sync"
 	"time"
+
+	"golang.org/x/sync/errgroup"
 
 	"github.com/home-operations/kritika/internal/aqua"
 	"github.com/home-operations/kritika/internal/configfile"
@@ -186,31 +187,48 @@ type slip struct {
 	err error
 }
 
+// How projects' releases are looked up: packslipLookups at once, each with
+// one part in packslipWaves of Runner.InstallTimeout from when it starts.
+const (
+	packslipLookups = 8
+	packslipWaves   = 8
+)
+
 // packslips resolves each tool of names that a packslip describes, the
 // release of its project that its version tags, and returns them as names
 // has them. That takes the GitHub API's account of the release and the
 // packslip itself: a tool's commands are in no registry, only in what its
-// release signs. The lookups all run at once and share one
-// Runner.InstallTimeout. So releases that stall hold the review's start up
-// once, not once each, and none waits behind them with that time spent. A
-// lookup is two small requests, and a repository declares a handful of tools.
+// release signs.
+//
+// All the lookups share one Runner.InstallTimeout, so releases that stall
+// hold the review's start up once, not once each. They run packslipLookups
+// at a time, which bounds what a long list of tools asks of the gateway and
+// keeps in memory at once. Each has its own, shorter time from when it
+// starts. So lookups that stall give their places up while those that wait
+// behind them still have time.
 func (r *repoTools) packslips(ctx context.Context, tools repoconfig.Tools, names []string) []slip {
-	ctx, cancel := context.WithTimeout(ctx, tuning.Get().Runner.InstallTimeout)
+	timeout := tuning.Get().Runner.InstallTimeout
+	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	source := &packslip.Source{Client: r.direct, APIURL: r.installer.APIURL, Token: r.installer.Token}
 	platform := packslip.Platform{OS: runtime.GOOS, Arch: runtime.GOARCH, LibC: libc()}
 	slips := make([]slip, len(names))
-	var wg sync.WaitGroup
+	var g errgroup.Group
+	g.SetLimit(packslipLookups)
 	for i, name := range names {
 		project, ok := strings.CutPrefix(name, repoconfig.PackslipPrefix)
 		if !ok {
 			continue
 		}
-		wg.Go(func() {
+		g.Go(func() error {
+			ctx, cancel := context.WithTimeout(ctx, timeout/packslipWaves)
+			defer cancel()
 			slips[i].pkg, slips[i].err = resolvePackslip(ctx, source, project, tools[name], platform)
+			return nil
 		})
 	}
-	wg.Wait()
+	// A lookup's failure is its own tool's, kept in its slip.
+	_ = g.Wait()
 	return slips
 }
 
