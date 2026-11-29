@@ -97,6 +97,11 @@ func (s *Source) Resolve(ctx context.Context, name, tag string, host Platform) (
 	if st.Predicate.Version != version {
 		return fail(fmt.Errorf("its packslip signs version %s, not the %s that the tag names", st.Predicate.Version, version))
 	}
+	// Two tags can name one version. A packslip that names the tag it was
+	// built from is of that tag's release, not of another's it was copied to.
+	if source := st.Predicate.Source; source != nil && source.Tag != "" && source.Tag != tag {
+		return fail(fmt.Errorf("its packslip signs tag %s, not %s", source.Tag, tag))
+	}
 	a, err := selectArtifact(st.Predicate.Artifacts, hostOf(host), "", formats)
 	if err != nil {
 		return fail(fmt.Errorf("%w: %w for %s/%s", ErrUnsupported, err, host.OS, host.Arch))

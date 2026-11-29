@@ -244,13 +244,20 @@ func TestResolve(t *testing.T) {
 		if pkg, err := src.Resolve(t.Context(), flate, flateTag, linux); err != nil || pkg.Size != 28701243 || pkg.Sum.Hex != digest {
 			t.Errorf("the download the packslip signs = %+v, %v", pkg, err)
 		}
-		// A packslip that cannot be fetched does not hide the project's own
-		// under another name.
-		if pkg, err := src.Resolve(t.Context(), flate, "0.8.1", linux); err != nil || pkg.Version != "0.8.1" {
-			t.Errorf("a release whose first packslip is gone resolved %+v, %v", pkg, err)
-		}
 		if n := requests[downloads+"v0.8.1/packslip.cli.sigstore.json"]; n != 0 {
 			t.Errorf("another tool's packslip was read %d times, though the project's own is named first", n)
+		}
+	})
+
+	// A packslip that cannot be fetched does not hide the project's own
+	// under another name.
+	t.Run("past a packslip that is gone", func(t *testing.T) {
+		src, _ := forge(t, map[string][]byte{
+			"/repos/home-operations/flate/releases/tags/v0.8.1": assets("packslip.gone.sigstore.json", "packslip.moved.sigstore.json"),
+			downloads + "v0.8.1/packslip.moved.sigstore.json":   bundle,
+		})
+		if pkg, err := src.Resolve(t.Context(), flate, flateTag, linux); err != nil || pkg.Version != "0.8.1" {
+			t.Errorf("a release whose first packslip is gone resolved %+v, %v", pkg, err)
 		}
 	})
 
@@ -261,6 +268,7 @@ func TestResolve(t *testing.T) {
 		says               string
 	}{
 		{"a tag of another version", flate, "v0.8.0", linux, nil, "signs version 0.8.1, not the 0.8.0"},
+		{"another tag of the same version", flate, "0.8.1", linux, nil, "signs tag v0.8.1, not 0.8.1"},
 		{"a release without a packslip", flate, "v0.7.0", linux, ErrUnsupported, "has no packslip"},
 		{"a release whose packslip cannot be fetched", flate, "v0.6.0", linux, install.ErrNotFound, "packslip.gone.sigstore.json"},
 		{"no release", flate, "v9.9.9", linux, nil, "has no release tagged v9.9.9"},

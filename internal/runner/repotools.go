@@ -17,6 +17,8 @@ import (
 	"strings"
 	"time"
 
+	"golang.org/x/sync/errgroup"
+
 	"github.com/home-operations/kritika/internal/aqua"
 	"github.com/home-operations/kritika/internal/configfile"
 	"github.com/home-operations/kritika/internal/install"
@@ -120,17 +122,13 @@ func newRepoTools(
 			return fetchRegistry(ctx, gatewayURL, gatewayToken)
 		})
 	}
-	// Every packslip lookup shares one Runner.InstallTimeout, so releases
-	// that stall hold the review's start up once, not once each.
-	lookups, cancel := context.WithTimeout(ctx, tuning.Get().Runner.InstallTimeout)
-	defer cancel()
+	slips := r.packslips(ctx, tools, names)
 	for i, name := range names {
 		t := &repoTool{name: name, version: tools[name], dir: filepath.Join(home, "tools", strconv.Itoa(i))}
 		var files []install.File
-		project, bySlip := strings.CutPrefix(name, repoconfig.PackslipPrefix)
 		switch {
-		case bySlip:
-			files, err = r.packslip(lookups, t, project)
+		case strings.HasPrefix(name, repoconfig.PackslipPrefix):
+			files, err = r.packslip(t, slips[i])
 		case registryErr != nil:
 			err = registryErr
 		default:
@@ -182,14 +180,50 @@ func (r *repoTools) aqua(t *repoTool, registry *aqua.Registry) ([]install.File, 
 	return pkg.Files, nil
 }
 
-// packslip resolves t, the release of project that t's version tags, by the
-// packslip that the release carries, and returns its commands. That takes
-// the GitHub API's account of the release and the packslip itself: a tool's
-// commands are in no registry, only in what its release signs.
-func (r *repoTools) packslip(ctx context.Context, t *repoTool, project string) ([]install.File, error) {
+// slip is a project's release as its packslip resolves it, or why it does
+// not.
+type slip struct {
+	pkg *packslip.Package
+	err error
+}
+
+// packslipLookups is how many projects' releases are looked up at once.
+const packslipLookups = 8
+
+// packslips resolves each tool of names that a packslip describes, the
+// release of its project that its version tags, and returns them as names
+// has them. That takes the GitHub API's account of the release and the
+// packslip itself: a tool's commands are in no registry, only in what its
+// release signs. The lookups run at once and share one
+// Runner.InstallTimeout. So releases that stall hold the review's start up
+// once, not once each, and leave the others their lookups.
+func (r *repoTools) packslips(ctx context.Context, tools repoconfig.Tools, names []string) []slip {
+	ctx, cancel := context.WithTimeout(ctx, tuning.Get().Runner.InstallTimeout)
+	defer cancel()
 	source := &packslip.Source{Client: r.direct, APIURL: r.installer.APIURL, Token: r.installer.Token}
 	platform := packslip.Platform{OS: runtime.GOOS, Arch: runtime.GOARCH, LibC: libc()}
-	pkg, err := resolvePackslip(ctx, source, project, t.version, platform)
+	slips := make([]slip, len(names))
+	var g errgroup.Group
+	g.SetLimit(packslipLookups)
+	for i, name := range names {
+		project, ok := strings.CutPrefix(name, repoconfig.PackslipPrefix)
+		if !ok {
+			continue
+		}
+		g.Go(func() error {
+			slips[i].pkg, slips[i].err = resolvePackslip(ctx, source, project, tools[name], platform)
+			return nil
+		})
+	}
+	// A lookup's failure is its own tool's, kept in its slip.
+	_ = g.Wait()
+	return slips
+}
+
+// packslip is t as s, its project's release, resolved, and returns its
+// commands.
+func (r *repoTools) packslip(t *repoTool, s slip) ([]install.File, error) {
+	pkg, err := s.pkg, s.err
 	if err != nil {
 		return nil, err
 	}

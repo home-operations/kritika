@@ -478,7 +478,8 @@ The runner makes sure of the following before it offers the tool:
 - The statement is well formed, and it names its signer as the certificate
   does.
 - The statement is of the project that `.kritika.yaml` names, and of the
-  version that the release's tag names.
+  version that the release's tag names. Where the statement names the tag
+  that it was built from, that is the release's tag too.
 
 The statement gives the download for the runner's platform, its size, its
 SHA-256 and the commands in it. The download must match that size and that

@@ -851,6 +851,8 @@ makes sure of the following:
   packslip, and Sigstore's transparency log holds that signature.
 - The packslip names its signer as the signing certificate does.
 - The packslip is of the project, and of the version that the tag names.
+  Where the packslip names the tag that it was built from, that is the tag
+  too.
 
 The runner reads the packslip through the gateway, before any tool call.
 So the release's host needs the admin's `egress.allow` permission
@@ -882,7 +884,8 @@ These are not offered, and the review's summary says why:
 
 - A release that carries no packslip of the project, or whose packslip
   fails a check above
-- A tag that names no version, or another version than the packslip signs
+- A tag that names no version, or another version or tag than the packslip
+  signs
 - A packslip with no download for the runner's platform in a format that
   the runner unpacks, or with several that it cannot tell apart
 - A download for which the packslip names no command
