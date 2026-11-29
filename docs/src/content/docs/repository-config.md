@@ -900,7 +900,7 @@ and the GitHub repository for Renovate to follow:
 ```yaml
 tools:
   # renovate: datasource=github-releases depName=BurntSushi/ripgrep
-  aqua:BurntSushi/ripgrep: 15.1.0
+  aqua:BurntSushi/ripgrep: 15.2.0
   # renovate: datasource=github-releases depName=home-operations/flate
   packslip:github.com/home-operations/flate: v0.8.1
 ```
