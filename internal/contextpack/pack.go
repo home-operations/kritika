@@ -137,6 +137,7 @@ type Stats struct {
 	FilesScanned, FilesParsed     int
 	BytesScanned                  int
 	ScanTruncated                 bool
+	Workers                       int
 	Elapsed                       time.Duration
 }
 

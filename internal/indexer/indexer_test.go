@@ -342,30 +342,24 @@ func TestBuildSignatures(t *testing.T) {
 func TestBuildSignaturesCopyTheirCut(t *testing.T) {
 	head := "func Long(a int) int { // " + strings.Repeat("x", 256<<10)
 	src := "package demo\n\n" + head + "\n\tt := a\n" + lines(3000, "\tt += %d") + "\treturn t\n}\n"
-	f, err := oneFileTree(t, "long.go", src).File("long.go")
-	if err != nil {
-		t.Fatal(err)
-	}
-	newBuilder := func() *builder {
-		return &builder{opts: DefaultOptions(), parser: &chunk.Parser{Limits: chunk.Limits{MaxBytes: DefaultOptions().MaxFileBytes}}}
-	}
+	tree := oneFileTree(t, "long.go", src)
 	// A first build loads the grammar, which stays loaded.
-	if err := newBuilder().file(f); err != nil {
+	if _, _, _, err := Build(t.Context(), tree, nil, nil, DefaultOptions()); err != nil {
 		t.Fatal(err)
 	}
-	b := newBuilder()
 	var before, after runtime.MemStats
 	runtime.GC()
 	runtime.GC()
 	runtime.ReadMemStats(&before)
-	if err := b.file(f); err != nil {
+	chunks, _, _, err := Build(t.Context(), tree, nil, nil, DefaultOptions())
+	if err != nil {
 		t.Fatal(err)
 	}
 	runtime.GC()
 	runtime.GC()
 	runtime.ReadMemStats(&after)
 	carried := 0
-	for _, c := range b.chunks {
+	for _, c := range chunks {
 		if c.Signature != "" {
 			carried++
 			if want := textcut.Prefix(head, int(tuning.Get().Indexer.MaxSignatureBytes)); c.Signature != want {
@@ -377,12 +371,12 @@ func TestBuildSignaturesCopyTheirCut(t *testing.T) {
 		t.Fatalf("%d windows carry the signature, want the declaration cut into at least 20", carried)
 	}
 	if held := int64(after.HeapAlloc) - int64(before.HeapAlloc); held > int64(carried/4*len(head)) {
-		t.Errorf("the %d chunks hold %d bytes, over %d copies of the %d-byte naming line", len(b.chunks), held, carried/4, len(head))
+		t.Errorf("the %d chunks hold %d bytes, over %d copies of the %d-byte naming line", len(chunks), held, carried/4, len(head))
 	}
 	// The file's blob, in the repository's memory, was live before the
 	// build and must still count as live after it.
-	runtime.KeepAlive(f)
-	runtime.KeepAlive(b.chunks)
+	runtime.KeepAlive(tree)
+	runtime.KeepAlive(chunks)
 }
 
 // TestBuildChunksCopyTheirCut: a line over MaxChunkBytes is stored cut,
@@ -400,31 +394,25 @@ func TestBuildChunksCopyTheirCut(t *testing.T) {
 		}
 		fmt.Fprintf(&src, "%sline%d %s\n", indent, i, strings.Repeat("word ", size/5))
 	}
-	f, err := oneFileTree(t, "long.md", src.String()).File("long.md")
-	if err != nil {
+	tree := oneFileTree(t, "long.md", src.String())
+	if _, _, _, err := Build(t.Context(), tree, nil, nil, DefaultOptions()); err != nil {
 		t.Fatal(err)
 	}
-	newBuilder := func() *builder {
-		return &builder{opts: DefaultOptions(), parser: &chunk.Parser{Limits: chunk.Limits{MaxBytes: DefaultOptions().MaxFileBytes}}}
-	}
-	if err := newBuilder().file(f); err != nil {
-		t.Fatal(err)
-	}
-	b := newBuilder()
 	var before, after runtime.MemStats
 	runtime.GC()
 	runtime.GC()
 	runtime.ReadMemStats(&before)
-	if err := b.file(f); err != nil {
+	chunks, _, _, err := Build(t.Context(), tree, nil, nil, DefaultOptions())
+	if err != nil {
 		t.Fatal(err)
 	}
 	runtime.GC()
 	runtime.GC()
 	runtime.ReadMemStats(&after)
-	if len(b.chunks) != n {
-		t.Fatalf("%d chunks, want one per line, %d", len(b.chunks), n)
+	if len(chunks) != n {
+		t.Fatalf("%d chunks, want one per line, %d", len(chunks), n)
 	}
-	for i, c := range b.chunks {
+	for i, c := range chunks {
 		if !strings.HasPrefix(c.Text, fmt.Sprintf("line%d word", i)) || len(c.Text) > DefaultOptions().MaxChunkBytes {
 			t.Fatalf("chunk %d text = %q, %d bytes, want line%d from its first word within %d bytes", i, textcut.Prefix(c.Text, 40), len(c.Text), i, DefaultOptions().MaxChunkBytes)
 		}
@@ -434,8 +422,8 @@ func TestBuildChunksCopyTheirCut(t *testing.T) {
 	}
 	// The file's blob, in the repository's memory, was live before the
 	// build and must still count as live after it.
-	runtime.KeepAlive(f)
-	runtime.KeepAlive(b.chunks)
+	runtime.KeepAlive(tree)
+	runtime.KeepAlive(chunks)
 }
 
 // oneFileTree is the tree of a commit that holds one file.
