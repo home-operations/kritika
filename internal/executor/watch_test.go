@@ -70,31 +70,46 @@ func (stalled) RoundTrip(r *http.Request) (*http.Response, error) {
 	return nil, r.Context().Err()
 }
 
-// TestKubeStartBoundsTheFirstLists: lists the API never answers fail Start
-// once Executor.WatchSync passes, with the wait's cause and every kind not
-// listed.
+// TestKubeStartBoundsTheFirstLists: lists the API never answers, or fails,
+// fail Start once Executor.WatchSync passes, with the wait's cause and every
+// kind not listed. Start then stops its informers, one that reports a failed
+// list too. synctest lets them end after the test returns, and fails the
+// test when one stays blocked.
 func TestKubeStartBoundsTheFirstLists(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		client, err := kubernetes.NewForConfig(&rest.Config{Host: "https://kube.invalid", Transport: unlisted{}})
-		if err != nil {
-			t.Fatal(err)
-		}
-		k := &Kube{Client: client, Namespace: "kritika"}
-		t.Cleanup(k.Stop)
-		err = k.Start(t.Context())
-		if !errors.Is(err, context.DeadlineExceeded) || !strings.Contains(err.Error(), "*v1.Job, *v1.Pod") {
-			t.Fatalf("Start = %v, want both kinds not listed", err)
-		}
-	})
+	for name, api := range map[string]unlisted{"never answered": {}, "failed": {fails: true}} {
+		t.Run(name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				client, err := kubernetes.NewForConfig(&rest.Config{Host: "https://kube.invalid", Transport: api})
+				if err != nil {
+					t.Fatal(err)
+				}
+				k := &Kube{Client: client, Namespace: "kritika"}
+				t.Cleanup(k.Stop)
+				start := time.Now()
+				err = k.Start(t.Context())
+				if !errors.Is(err, context.DeadlineExceeded) || !strings.Contains(err.Error(), "*v1.Job, *v1.Pod") {
+					t.Fatalf("Start = %v, want both kinds not listed", err)
+				}
+				if waited := time.Since(start); waited != tuning.Get().Executor.WatchSync {
+					t.Fatalf("Start waited %s, want %s", waited, tuning.Get().Executor.WatchSync)
+				}
+			})
+		})
+	}
 }
 
-// unlisted is an API server that answers Start's trial watches and
-// nothing else.
-type unlisted struct{}
+// unlisted is an API server that answers Start's trial watches and no
+// list: a list waits for its request to end, or fails at once.
+type unlisted struct {
+	fails bool
+}
 
-func (unlisted) RoundTrip(r *http.Request) (*http.Response, error) {
+func (u unlisted) RoundTrip(r *http.Request) (*http.Response, error) {
 	if strings.Contains(r.URL.Query().Get("fieldSelector"), watchCheck) {
 		return &http.Response{StatusCode: http.StatusOK, Header: http.Header{"Content-Type": {"application/json"}}, Body: http.NoBody, Request: r}, nil
+	}
+	if u.fails {
+		return nil, errors.New("the API server is away")
 	}
 	<-r.Context().Done()
 	return nil, r.Context().Err()
