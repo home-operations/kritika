@@ -29,7 +29,7 @@ import (
 // understands. A worker and runner on different images must agree on it,
 // so a runner refuses any other version instead of guessing at its
 // meaning.
-const Version = 45
+const Version = 46
 
 // IndexFormat is the format of an embedding index: how the runner chunks a
 // tree (internal/indexer) and the text that the worker embeds for each
@@ -38,7 +38,7 @@ const Version = 45
 // at a time, once the leader runs the new build. Raise Version with it when
 // the runner's chunks change, so a runner of the other build refuses the job
 // rather than stage chunks of a format that the worker does not record.
-const IndexFormat = 2
+const IndexFormat = 3
 
 // Kind is what a run does.
 type Kind string

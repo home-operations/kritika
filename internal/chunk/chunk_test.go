@@ -241,15 +241,12 @@ func contains(ss []string, s string) bool {
 // unless the caller sets a limit of its own.
 func TestParseBoundsConfigured(t *testing.T) {
 	tuning.Override(t, func(v *tuning.Values) {
-		v.Chunk.ParseMemoryBudget, v.Chunk.ParseStackDepth, v.Chunk.MaxFileBytes = 64<<20, 100, 16
+		v.Chunk.ParseMemoryBudget, v.Chunk.MaxFileBytes = 64<<20, 16
 	})
 	var p Parser
 	parser := p.language("x.go").parser
 	if got := parser.MemoryBudgetBytes(); got != 64<<20 {
 		t.Errorf("memory budget = %d, want the configured %d", got, 64<<20)
-	}
-	if got := parser.ParseWorkLimits().StackDepthLimit; got != 100 {
-		t.Errorf("stack depth limit = %d, want the configured 100", got)
 	}
 	src := []byte("package x\n\nfunc F() {}\n")
 	if f := p.Parse("x.go", src); f.Language != "" || len(f.Decls) > 0 {
@@ -261,13 +258,12 @@ func TestParseBoundsConfigured(t *testing.T) {
 	}
 }
 
-// TestParseBounds: every parser has its memory budget and stack depth limit,
-// and no parser has a timeout, which would make a file's declarations
-// depend on how loaded the machine is: a parse that the deadline stops
-// partway can return a tree of one error node and no error. A file built to
-// drive the parse stack deep stops at the depth limit and falls back to
-// fixed windows. Every bound counts work rather than time, so that the test
-// holds on any machine.
+// TestParseBounds: every parser has its memory budget, and no parser has a
+// timeout, which would make a file's declarations depend on how loaded the
+// machine is. A file built to parse into one error node of many children,
+// which the outline would take minutes over, falls back to fixed windows,
+// and so does one built to nest deep. Every bound counts work rather than
+// time, so that the test holds on any machine.
 func TestParseBounds(t *testing.T) {
 	var p Parser
 	for _, path := range []string{"x.go", "x.js"} {
@@ -275,24 +271,42 @@ func TestParseBounds(t *testing.T) {
 		if got, want := parser.MemoryBudgetBytes(), int64(tuning.Get().Chunk.ParseMemoryBudget); got != want {
 			t.Errorf("%s: memory budget = %d, want %d", path, got, want)
 		}
-		if got, want := parser.ParseWorkLimits().StackDepthLimit, tuning.Get().Chunk.ParseStackDepth; got != want {
-			t.Errorf("%s: stack depth limit = %d, want %d", path, got, want)
-		}
 		if got := parser.TimeoutMicros(); got != 0 {
 			t.Errorf("%s: timeout = %dµs, want none", path, got)
 		}
 	}
-	deep := bytes.Repeat([]byte("("), 128<<10)
-	tree, err := p.language("deep.js").parser.ParseStrict(deep)
-	if got := tree.ParseStopReason(); err == nil || got != gotreesitter.ParseStopStackDepthLimit {
-		t.Errorf("a deep parse stopped for %q (%v), want %q", got, err, gotreesitter.ParseStopStackDepthLimit)
+	for _, tt := range []struct {
+		brackets int
+		wide     bool
+	}{{4095, false}, {4096, true}, {128 << 10, true}} {
+		// The error node holds the function and each bracket.
+		src := []byte("function f(){}\n" + strings.Repeat("(", tt.brackets))
+		tree, err := p.language("wide.js").parser.ParseStrict(src)
+		if err != nil {
+			t.Fatalf("%d open brackets: %v", tt.brackets, err)
+		}
+		if got := wideErrors(tree.RootNode()); got != tt.wide {
+			t.Errorf("%d open brackets: wide errors = %t, want %t", tt.brackets, got, tt.wide)
+		}
+		tree.Release()
+		f := p.Parse("wide.js", src)
+		if got := len(f.Decls) == 0; got != tt.wide {
+			t.Errorf("%d open brackets: declarations %+v, want none = %t", tt.brackets, f.Decls, tt.wide)
+		}
+		f.Close()
 	}
-	tree.Release()
-	f := p.Parse("deep.js", deep)
-	if len(f.Decls) != 0 {
-		t.Errorf("a deep parse found %d declarations", len(f.Decls))
+	for _, tt := range []struct {
+		calls int
+		deep  bool
+	}{{16000, false}, {17000, true}, {40000, true}} {
+		// Each call nests two nodes, itself and its arguments.
+		src := []byte(strings.Repeat("f(", tt.calls) + strings.Repeat(")", tt.calls) + ";\n")
+		f := p.Parse("deep.js", src)
+		if got := len(f.Decls) == 0; got != tt.deep {
+			t.Errorf("%d nested calls: declarations %+v, want none = %t", tt.calls, f.Decls, tt.deep)
+		}
+		f.Close()
 	}
-	f.Close()
 	// parse parses src with walked counting the white space and lines that
 	// finding the head and lead lines walks, and fails unless that is
 	// linear in src's size: the quadratic walks below would count thousands
@@ -316,7 +330,7 @@ func TestParseBounds(t *testing.T) {
 		fmt.Fprintf(&padded, "function a%d(){}", i)
 	}
 	padded.WriteString(strings.Repeat(" ", 100<<10) + "\n")
-	f = parse("a padded line of declarations", "padded.js", padded.String())
+	f := parse("a padded line of declarations", "padded.js", padded.String())
 	if len(f.Decls) != 16000 {
 		t.Errorf("a padded line of declarations found %d declarations, want 16000", len(f.Decls))
 	}
@@ -654,12 +668,15 @@ func TestStatementsWithoutLetters(t *testing.T) {
 }
 
 // TestParseFallsBackForATreeThatEndsShort: a tree that ends before the source
-// does, with no error, gives fixed windows. The indexer's corpus and pieces
-// tests hold the same input.
+// does, with no error, gives fixed windows. The library's core gives this
+// input a whole tree, so the test holds the parser to the older engine,
+// which a parse falls back to when the core declines it.
 func TestParseFallsBackForATreeThatEndsShort(t *testing.T) {
 	var p Parser
 	src := []byte("struct a : b<c>\n#endif\nint x;\n")
-	tree, err := p.language("short.hpp").parser.ParseStrict(src)
+	parser := p.language("short.hpp").parser
+	parser.SetAdmissionCandidateRoute(false)
+	tree, err := parser.ParseStrict(src)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -696,7 +713,7 @@ func TestHiddenNodeAtTheTopLevel(t *testing.T) {
 	//nolint:staticcheck // as above
 	root := gotreesitter.NewParentNode(unit, true, []*gotreesitter.Node{hidden, top.Child(2)}, nil, 0)
 	tree := gotreesitter.NewTree(root, src, lp.lang) //nolint:staticcheck // as above
-	decls, _ := declarations(lp, tree, src, lineStarts(src))
+	decls, _, _ := declarations(lp, tree, src, lineStarts(src))
 	for line := 1; line <= 3; line++ {
 		if !slices.ContainsFunc(decls, func(d Decl) bool { return d.Contains(line) }) {
 			t.Errorf("line %d is in no declaration: %+v", line, decls)

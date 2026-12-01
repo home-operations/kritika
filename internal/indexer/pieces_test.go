@@ -118,11 +118,10 @@ func TestPiecesCoverTheFile(t *testing.T) {
 			name: "a long line before a closing one", path: "data.go",
 			src: "package demo\n\nconst blob = `\n" + strings.Repeat("QUJD", 2000) + "\n`\n",
 		},
-		// A parse that error recovery leaves short without an error, which
-		// odvcencio/gotreesitter#1632 did not fix, and one that it leaves with
-		// an error node at the top level.
+		// Two parses that error recovery leaves with an error node at the top
+		// level.
 		{
-			name: "a parse that stops short", path: "short.hpp",
+			name: "a parse with an error before a declaration", path: "short.hpp",
 			src: "struct a : b<c>\n#endif\nint x;\n",
 		},
 		{
@@ -271,13 +270,13 @@ func TestPiecesAtTheTopLevel(t *testing.T) {
 		},
 		{
 			name: "a statement on the last line of a parse error", path: "error.hpp",
-			src:  "public:\n#if !defined(DOCS)\n  ::x; f();\nint run() { return 1; }\n",
-			want: []span{{"public", "other", 1, 3}, {"run", "function", 4, 4}},
+			src:  "struct a : b<c>\n#endif 1;\nint run() { return 1; }\n",
+			want: []span{{"a", "other", 1, 2}, {"run", "function", 3, 3}},
 		},
 		{
 			name: "a named statement on the last line of a parse error", path: "access.hpp",
-			src:  "public:\n#if !defined(DOCS)\n  typedef int type;\n#endif\n\nint run() { return 1; }\n",
-			want: []span{{"public", "other", 1, 3}, {"type", "other", 3, 3}, {"", "other", 4, 4}, {"run", "function", 6, 6}},
+			src:  "struct a : b<c>\n#endif typedef int type;\n#endif\n\nint run() { return 1; }\n",
+			want: []span{{"a", "other", 1, 2}, {"type", "type", 2, 2}, {"", "other", 3, 3}, {"run", "function", 5, 5}},
 		},
 	}
 	for _, tt := range tests {

@@ -89,7 +89,7 @@ What raising the indexer's limits costs:
 - **Database space** for the chunks, their vectors and the search by name.
 
 The `indexer` values except `indexer.queryContext`, the `lexical` values,
-and `chunk.parseMemoryBudget` and `chunk.parseStackDepth` can change what a
+and `chunk.parseMemoryBudget` can change what a
 build stores: a parser budget that a file runs out of makes the build
 chunk it in fixed windows instead of by its declarations. A build caps a
 file at `indexer.maxFileBytes`, not `chunk.maxFileBytes`, the parser's own

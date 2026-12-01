@@ -92,10 +92,6 @@ type Chunk struct {
 	// that maxFileBytes lets through. A parse that it stops falls back to
 	// fixed windows.
 	ParseMemoryBudget ByteSize `env:"KRITIKA_TUNING_CHUNK_PARSE_MEMORY_BUDGET" envDefault:"256Mi" yaml:"parseMemoryBudget,omitempty"`
-	// ParseStackDepth stops a parse whose stack runs deep, as a long run of
-	// open brackets drives it: the library recovers at the end of such a
-	// file for minutes otherwise.
-	ParseStackDepth int `env:"KRITIKA_TUNING_CHUNK_PARSE_STACK_DEPTH" envDefault:"4096" yaml:"parseStackDepth,omitempty"`
 }
 
 // Lexical holds the tunable values of package lexical: bounds on what a
