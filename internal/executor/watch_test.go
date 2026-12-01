@@ -72,9 +72,9 @@ func (stalled) RoundTrip(r *http.Request) (*http.Response, error) {
 
 // TestKubeStartBoundsTheFirstLists: lists the API never answers, or fails,
 // fail Start once Executor.WatchSync passes, with the wait's cause and every
-// kind not listed. The informers that Start then stops end with no wait
-// that the bubble's clock would have to pass, one that reports a failed list
-// too: synctest fails a test whose goroutines outlast it.
+// kind not listed. Start then stops its informers, one that reports a failed
+// list too. synctest lets them end after the test returns, and fails the
+// test when one stays blocked.
 func TestKubeStartBoundsTheFirstLists(t *testing.T) {
 	for name, api := range map[string]unlisted{"never answered": {}, "failed": {fails: true}} {
 		t.Run(name, func(t *testing.T) {
