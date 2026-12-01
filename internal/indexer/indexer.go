@@ -70,6 +70,7 @@ type Stats struct {
 	Files, Parsed, Skipped int
 	Bytes                  int
 	Truncated              bool
+	Workers                int
 	Elapsed                time.Duration
 }
 
@@ -105,10 +106,13 @@ var ErrBudgetReached = errors.New("indexer: budget reached")
 type builder struct {
 	opts   Options
 	ignore []string
-	parser *chunk.Parser
 	chunks []Chunk
 	stats  Stats
 }
+
+// parseWorkers selects how many workers Build uses; tests override it to
+// compare sequential and parallel runs.
+var parseWorkers = chunk.ParseWorkers
 
 // unindexed are the paths the index leaves out on top of the ignore rules:
 // files that SOPS encrypted, whose text a search has no use for, and code
@@ -190,7 +194,9 @@ type indexItem struct {
 }
 
 func (b *builder) walk(ctx context.Context, visit func(ctx context.Context, yield func(*object.File) error) error) error {
-	return chunk.ParseOrdered(ctx, chunk.Limits{MaxBytes: b.opts.MaxFileBytes}, 0,
+	workers := parseWorkers()
+	b.stats.Workers = workers
+	return chunk.ParseOrdered(ctx, chunk.Limits{MaxBytes: b.opts.MaxFileBytes}, workers,
 		func(pctx context.Context, emit func(chunk.ParseJob[indexItem]) error) error {
 			var files, totalBytes, skipped int
 			err := visit(pctx, func(f *object.File) error {
@@ -336,34 +342,6 @@ func (b *builder) walkChanged(ctx context.Context, head, base *object.Tree) ([]s
 		return nil
 	})
 	return changed, err
-}
-
-func (b *builder) file(f *object.File) error {
-	if b.stats.Files >= b.opts.MaxFiles || b.stats.Bytes >= b.opts.MaxBytes || len(b.chunks) >= b.opts.MaxChunks {
-		b.stats.Truncated = true
-		return ErrBudgetReached
-	}
-	if f.Size > int64(b.opts.MaxFileBytes) || b.ignored(f.Name) {
-		b.stats.Skipped++
-		return nil
-	}
-	lang, _ := chunk.Language(f.Name)
-	if lang == "" {
-		b.stats.Skipped++
-		return nil
-	}
-	src, err := readBlob(f)
-	if err != nil || len(src) == 0 || bytes.IndexByte(src, 0) >= 0 || !utf8.Valid(src) {
-		b.stats.Skipped++
-		return nil
-	}
-	if b.stats.Bytes+len(src) > b.opts.MaxBytes {
-		b.stats.Truncated = true
-		return ErrBudgetReached
-	}
-	pf := b.parser.Parse(f.Name, src)
-	defer pf.Close()
-	return b.consumeFile(pf, Pieces(pf, b.opts))
 }
 
 func (b *builder) consumeFile(pf *chunk.File, pieces []chunk.Decl) error {

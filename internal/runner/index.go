@@ -9,7 +9,6 @@ import (
 
 	"github.com/go-git/go-git/v6/plumbing/object"
 
-	"github.com/home-operations/kritika/internal/chunk"
 	"github.com/home-operations/kritika/internal/gitfetch"
 	"github.com/home-operations/kritika/internal/indexer"
 	"github.com/home-operations/kritika/internal/runspec"
@@ -49,7 +48,7 @@ func runIndex(ctx context.Context, report *reporter, p runspec.Spec, secrets run
 		return err
 	}
 	logger.Info("chunked", "mode", mode, "chunks", len(chunks), "changed_paths", len(changed), "files", stats.Files,
-		"parsed", stats.Parsed, "skipped", stats.Skipped, "truncated", stats.Truncated, "workers", chunk.ParseWorkers(),
+		"parsed", stats.Parsed, "skipped", stats.Skipped, "truncated", stats.Truncated, "workers", stats.Workers,
 		"elapsed", stats.Elapsed.Round(time.Millisecond))
 	if stats.Truncated {
 		logger.Warn("index truncated at the indexer's budget: the files past it are left out", "files", stats.Files, "bytes", stats.Bytes,

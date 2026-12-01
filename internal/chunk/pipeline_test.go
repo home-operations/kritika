@@ -4,70 +4,46 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"math"
 	"reflect"
 	"runtime"
-	"runtime/debug"
 	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
-
-	"github.com/home-operations/kritika/internal/tuning"
 )
 
 func TestResolveParseWorkers(t *testing.T) {
-	const mib = int64(1 << 20)
-	const budget = 256 * mib
-
 	tests := []struct {
-		name        string
-		configured  int
-		maxProcs    int
-		memLimit    int64
-		parseBudget int64
-		want        int
+		name     string
+		maxProcs int
+		want     int
 	}{
-		{name: "explicit overrides procs and memory", configured: 1, maxProcs: 12, memLimit: 8 * 1024 * mib, parseBudget: budget, want: 1},
-		{name: "explicit above memory cap honored", configured: 6, maxProcs: 12, memLimit: 512 * mib, parseBudget: budget, want: 6},
-		{name: "auto without memory limit uses gomaxprocs", configured: 0, maxProcs: 12, memLimit: math.MaxInt64, parseBudget: budget, want: 12},
-		{name: "auto clamps zero gomaxprocs to 1", configured: 0, maxProcs: 0, memLimit: math.MaxInt64, parseBudget: budget, want: 1},
-		{name: "auto capped to 1 at 460Mi", configured: 0, maxProcs: 12, memLimit: 460 * mib, parseBudget: budget, want: 1},
-		{name: "auto capped to 1 below budget", configured: 0, maxProcs: 12, memLimit: 100 * mib, parseBudget: budget, want: 1},
-		{name: "auto capped to 3 at 921Mi", configured: 0, maxProcs: 12, memLimit: 921 * mib, parseBudget: budget, want: 3},
-		{name: "auto capped to 7 at 1843Mi", configured: 0, maxProcs: 12, memLimit: 1843 * mib, parseBudget: budget, want: 7},
-		{name: "auto stays at gomaxprocs when memory allows more", configured: 0, maxProcs: 4, memLimit: 4096 * mib, parseBudget: budget, want: 4},
+		{name: "zero procs clamps to 1", maxProcs: 0, want: 1},
+		{name: "negative procs clamps to 1", maxProcs: -2, want: 1},
+		{name: "single core", maxProcs: 1, want: 1},
+		{name: "two cores", maxProcs: 2, want: 2},
+		{name: "four cores", maxProcs: 4, want: 4},
+		{name: "many cores capped at 4", maxProcs: 24, want: 4},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if got := resolveParseWorkers(tt.configured, tt.maxProcs, tt.memLimit, tt.parseBudget); got != tt.want {
-				t.Fatalf("resolveParseWorkers(%d, %d, %d, %d) = %d, want %d",
-					tt.configured, tt.maxProcs, tt.memLimit, tt.parseBudget, got, tt.want)
+			if got := resolveParseWorkers(tt.maxProcs); got != tt.want {
+				t.Fatalf("resolveParseWorkers(%d) = %d, want %d", tt.maxProcs, got, tt.want)
 			}
 		})
 	}
 }
 
-func TestParseWorkersTuningAndMemoryLimit(t *testing.T) {
-	t.Run("configured tuning", func(t *testing.T) {
-		tuning.Override(t, func(v *tuning.Values) { v.Chunk.ParseWorkers = 3 })
-		if got := ParseWorkers(); got != 3 {
-			t.Fatalf("ParseWorkers() = %d, want 3", got)
-		}
-	})
-	t.Run("memory limit cap", func(t *testing.T) {
-		tuning.Override(t, func(v *tuning.Values) {
-			v.Chunk.ParseWorkers = 0
-			v.Chunk.ParseMemoryBudget = 256 << 20
-		})
-		prevProcs := runtime.GOMAXPROCS(8)
-		t.Cleanup(func() { runtime.GOMAXPROCS(prevProcs) })
-		prevLimit := debug.SetMemoryLimit(600 << 20)
-		t.Cleanup(func() { debug.SetMemoryLimit(prevLimit) })
-		if got := ParseWorkers(); got != 2 {
-			t.Fatalf("ParseWorkers() = %d, want 2 for 600Mi / 256Mi", got)
-		}
-	})
+func TestParseWorkersRespectsGOMAXPROCS(t *testing.T) {
+	prev := runtime.GOMAXPROCS(2)
+	t.Cleanup(func() { runtime.GOMAXPROCS(prev) })
+	if got := ParseWorkers(); got != 2 {
+		t.Fatalf("ParseWorkers() at GOMAXPROCS=2 = %d, want 2", got)
+	}
+	runtime.GOMAXPROCS(12)
+	if got := ParseWorkers(); got != defaultParseWorkers {
+		t.Fatalf("ParseWorkers() at GOMAXPROCS=12 = %d, want %d", got, defaultParseWorkers)
+	}
 }
 
 func TestParseOrderedOrderWorkAndSkip(t *testing.T) {
@@ -138,7 +114,7 @@ func TestParseOrderedOrderWorkAndSkip(t *testing.T) {
 	}
 
 	want := run(t, 1)
-	got := run(t, 8)
+	got := run(t, 4)
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("parallel output differs from sequential:\ngot  %+v\nwant %+v", got, want)
 	}
@@ -154,7 +130,8 @@ func TestParseOrderedOrderWorkAndSkip(t *testing.T) {
 
 func TestParseOrderedBoundsInFlight(t *testing.T) {
 	const workers = 4
-	const total = 40
+	limit := maxInFlight(workers)
+	total := limit + 40
 	gate := make(chan struct{})
 	started := make(chan struct{})
 	var emitted atomic.Int32
@@ -165,7 +142,7 @@ func TestParseOrderedBoundsInFlight(t *testing.T) {
 		errCh <- ParseOrdered(t.Context(), Limits{}, workers,
 			func(_ context.Context, emit func(ParseJob[int]) error) error {
 				for i := range total {
-					if err := emit(ParseJob[int]{Path: fmt.Sprintf("f%02d.go", i), Src: src, Meta: i}); err != nil {
+					if err := emit(ParseJob[int]{Path: fmt.Sprintf("f%03d.go", i), Src: src, Meta: i}); err != nil {
 						return err
 					}
 					emitted.Add(1)
@@ -186,13 +163,13 @@ func TestParseOrderedBoundsInFlight(t *testing.T) {
 
 	<-started
 	// Give producer and other workers time to fill the window while item 0 is stalled.
-	deadline := time.Now().Add(200 * time.Millisecond)
-	for time.Now().Before(deadline) && emitted.Load() < 2*workers {
+	deadline := time.Now().Add(300 * time.Millisecond)
+	for time.Now().Before(deadline) && int(emitted.Load()) < limit {
 		time.Sleep(5 * time.Millisecond)
 	}
-	if n := int(emitted.Load()); n > 2*workers {
+	if n := int(emitted.Load()); n > limit {
 		close(gate)
-		t.Fatalf("producer emitted %d items while item 0 stalled, want at most %d", n, 2*workers)
+		t.Fatalf("producer emitted %d items while item 0 stalled, want at most %d", n, limit)
 	}
 	close(gate)
 	if err := <-errCh; err != nil {
@@ -223,7 +200,7 @@ func TestParseOrderedErrorsAndCancellation(t *testing.T) {
 
 	t.Run("consumer error", func(t *testing.T) {
 		before := runtime.NumGoroutine()
-		for _, workers := range []int{1, 8} {
+		for _, workers := range []int{1, 4} {
 			var consumed []int
 			err := ParseOrdered(t.Context(), Limits{}, workers,
 				func(ctx context.Context, emit func(ParseJob[int]) error) error {
@@ -258,7 +235,7 @@ func TestParseOrderedErrorsAndCancellation(t *testing.T) {
 
 	t.Run("producer error", func(t *testing.T) {
 		before := runtime.NumGoroutine()
-		for _, workers := range []int{1, 8} {
+		for _, workers := range []int{1, 4} {
 			err := ParseOrdered(t.Context(), Limits{}, workers,
 				func(_ context.Context, emit func(ParseJob[int]) error) error {
 					for i := range 10 {
@@ -284,7 +261,7 @@ func TestParseOrderedErrorsAndCancellation(t *testing.T) {
 	t.Run("pre-canceled", func(t *testing.T) {
 		ctx, cancel := context.WithCancel(t.Context())
 		cancel()
-		for _, workers := range []int{1, 8} {
+		for _, workers := range []int{1, 4} {
 			err := ParseOrdered(ctx, Limits{}, workers,
 				func(_ context.Context, _ func(ParseJob[int]) error) error {
 					t.Fatal("produce should not run on canceled ctx")
@@ -302,7 +279,7 @@ func TestParseOrderedErrorsAndCancellation(t *testing.T) {
 	t.Run("mid-walk cancel", func(t *testing.T) {
 		before := runtime.NumGoroutine()
 		ctx, cancel := context.WithCancel(t.Context())
-		err := ParseOrdered(ctx, Limits{}, 8,
+		err := ParseOrdered(ctx, Limits{}, 4,
 			func(pctx context.Context, emit func(ParseJob[int]) error) error {
 				for i := range 100 {
 					if i == 10 {
@@ -343,7 +320,7 @@ func BenchmarkParseOrdered(b *testing.B) {
 		}
 		files[i] = file{path: fmt.Sprintf("pkg%03d.go", i), src: []byte(sb.String())}
 	}
-	for _, workers := range []int{1, runtime.GOMAXPROCS(0)} {
+	for _, workers := range []int{1, ParseWorkers()} {
 		b.Run(fmt.Sprintf("workers=%d", workers), func(b *testing.B) {
 			b.ReportAllocs()
 			for b.Loop() {

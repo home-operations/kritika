@@ -36,9 +36,11 @@ func scanParts(ctx context.Context, builders []*builder, stats *Stats) error {
 		decls []*chunk.Decl
 	}
 	b := builders[0]
+	workers := parseWorkers()
+	stats.Workers = workers
 	var filesScanned, bytesScanned int
 	var scanTruncated bool
-	err := chunk.ParseOrdered(ctx, chunk.Limits{MaxBytes: b.opts.MaxFileBytes}, 0,
+	err := chunk.ParseOrdered(ctx, chunk.Limits{MaxBytes: b.opts.MaxFileBytes}, workers,
 		func(pctx context.Context, emit func(chunk.ParseJob[scanWork]) error) error {
 			iter := b.in.Head.Files()
 			defer iter.Close()
@@ -170,6 +172,10 @@ func users(pf *chunk.File, hits []hit, maxLines int) []*chunk.Decl {
 	}
 	return decls
 }
+
+// parseWorkers selects how many workers scanParts uses; tests override it to
+// compare sequential and parallel runs.
+var parseWorkers = chunk.ParseWorkers
 
 // looked, when a test points it at a count, adds up the identifiers that
 // users looks at to tell whether a hit's line names its word. Looking among

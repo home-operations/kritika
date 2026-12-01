@@ -93,7 +93,6 @@ var golden = map[string]any{
 	"chunk.maxFileBytes":      ByteSize(1 << 20),
 	"chunk.parseMemoryBudget": ByteSize(256 << 20),
 	"chunk.parseStackDepth":   4096,
-	"chunk.parseWorkers":      0,
 
 	"lexical.maxDocumentLexemes": 2048,
 	"lexical.maxLexemeBytes":     64,

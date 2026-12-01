@@ -96,11 +96,6 @@ type Chunk struct {
 	// open brackets drives it: the library recovers at the end of such a
 	// file for minutes otherwise.
 	ParseStackDepth int `env:"KRITIKA_TUNING_CHUNK_PARSE_STACK_DEPTH" envDefault:"4096" yaml:"parseStackDepth,omitempty"`
-	// ParseWorkers is how many goroutines parse files in parallel during a
-	// context scan or an index build. When 0, kritika uses GOMAXPROCS, capped
-	// to the process memory limit (GOMEMLIMIT) divided by parseMemoryBudget,
-	// with at least 1.
-	ParseWorkers int `env:"KRITIKA_TUNING_CHUNK_PARSE_WORKERS" envDefault:"0" yaml:"parseWorkers,omitempty" tuning:"zero"`
 }
 
 // Lexical holds the tunable values of package lexical: bounds on what a

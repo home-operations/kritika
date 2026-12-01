@@ -19,8 +19,14 @@ import (
 
 	"github.com/home-operations/kritika/internal/chunk"
 	"github.com/home-operations/kritika/internal/gittest"
-	"github.com/home-operations/kritika/internal/tuning"
 )
+
+func overrideWorkers(t testing.TB, n int) {
+	t.Helper()
+	prev := parseWorkers
+	parseWorkers = func() int { return n }
+	t.Cleanup(func() { parseWorkers = prev })
+}
 
 func largeContextTree(t testing.TB, count int) (head, base *object.Tree, parts []Part, st storer.EncodedObjectStorer) {
 	t.Helper()
@@ -185,12 +191,16 @@ func TestBuildPartsParallelEquivalence(t *testing.T) {
 
 	run := func(t *testing.T, workers int, head, base *object.Tree, ignore []string, parts []Part, opts Options) ([][]Chunk, Stats) {
 		t.Helper()
-		tuning.Override(t, func(v *tuning.Values) { v.Chunk.ParseWorkers = workers })
+		overrideWorkers(t, workers)
 		chunks, stats, err := BuildParts(t.Context(), head, base, ignore, parts, opts)
 		if err != nil {
 			t.Fatalf("workers=%d: %v", workers, err)
 		}
+		if stats.Workers != workers {
+			t.Fatalf("stats.Workers = %d, want %d", stats.Workers, workers)
+		}
 		stats.Elapsed = 0
+		stats.Workers = 0
 		return chunks, stats
 	}
 
@@ -201,12 +211,12 @@ func TestBuildPartsParallelEquivalence(t *testing.T) {
 				tt.adjust(&opts)
 			}
 			wantChunks, wantStats := run(t, 1, tt.head, tt.base, tt.ignore, tt.parts, opts)
-			gotChunks, gotStats := run(t, 8, tt.head, tt.base, tt.ignore, tt.parts, opts)
+			gotChunks, gotStats := run(t, 4, tt.head, tt.base, tt.ignore, tt.parts, opts)
 			if !reflect.DeepEqual(gotStats, wantStats) {
-				t.Fatalf("stats mismatch:\nworkers=8: %+v\nworkers=1: %+v", gotStats, wantStats)
+				t.Fatalf("stats mismatch:\nworkers=4: %+v\nworkers=1: %+v", gotStats, wantStats)
 			}
 			if !reflect.DeepEqual(gotChunks, wantChunks) {
-				t.Fatalf("chunks mismatch:\nworkers=8: %+v\nworkers=1: %+v", gotChunks, wantChunks)
+				t.Fatalf("chunks mismatch:\nworkers=4: %+v\nworkers=1: %+v", gotChunks, wantChunks)
 			}
 			if strings.Contains(tt.name, "truncation") && !gotStats.ScanTruncated {
 				t.Fatalf("expected ScanTruncated=true, got %+v", gotStats)
@@ -223,7 +233,7 @@ func TestScanPartsCandidateLimitsEquivalence(t *testing.T) {
 
 	scan := func(t *testing.T, workers int) (*builder, Stats) {
 		t.Helper()
-		tuning.Override(t, func(v *tuning.Values) { v.Chunk.ParseWorkers = workers })
+		overrideWorkers(t, workers)
 		b := &builder{
 			in:             Input{Head: head, Ignore: []string{"vendor/**"}},
 			opts:           opts,
@@ -235,19 +245,23 @@ func TestScanPartsCandidateLimitsEquivalence(t *testing.T) {
 		if err := scanParts(t.Context(), []*builder{b}, &stats); err != nil {
 			t.Fatalf("workers=%d: %v", workers, err)
 		}
+		if stats.Workers != workers {
+			t.Fatalf("stats.Workers = %d, want %d", stats.Workers, workers)
+		}
+		stats.Workers = 0
 		return b, stats
 	}
 
 	b1, s1 := scan(t, 1)
-	b8, s8 := scan(t, 8)
-	if !reflect.DeepEqual(s8, s1) {
-		t.Fatalf("stats mismatch: workers=8 %+v vs workers=1 %+v", s8, s1)
+	b4, s4 := scan(t, 4)
+	if !reflect.DeepEqual(s4, s1) {
+		t.Fatalf("stats mismatch: workers=4 %+v vs workers=1 %+v", s4, s1)
 	}
-	if !reflect.DeepEqual(b8.definitions, b1.definitions) {
-		t.Fatalf("definitions mismatch:\nworkers=8: %+v\nworkers=1: %+v", b8.definitions, b1.definitions)
+	if !reflect.DeepEqual(b4.definitions, b1.definitions) {
+		t.Fatalf("definitions mismatch:\nworkers=4: %+v\nworkers=1: %+v", b4.definitions, b1.definitions)
 	}
-	if !reflect.DeepEqual(b8.callers, b1.callers) {
-		t.Fatalf("callers mismatch:\nworkers=8: %+v\nworkers=1: %+v", b8.callers, b1.callers)
+	if !reflect.DeepEqual(b4.callers, b1.callers) {
+		t.Fatalf("callers mismatch:\nworkers=4: %+v\nworkers=1: %+v", b4.callers, b1.callers)
 	}
 	if b1.definitions["SharedDef"].count <= opts.DefinitionsPerIdentifier {
 		t.Fatalf("test fixture needs >%d SharedDef definitions, got %d", opts.DefinitionsPerIdentifier, b1.definitions["SharedDef"].count)
@@ -276,7 +290,7 @@ func (s *cancelAfterReads) EncodedObject(typ plumbing.ObjectType, h plumbing.Has
 
 func TestBuildPartsMidWalkCancelNoLeak(t *testing.T) {
 	plainHead, base, parts, st := largeContextTree(t, 60)
-	tuning.Override(t, func(v *tuning.Values) { v.Chunk.ParseWorkers = 8 })
+	overrideWorkers(t, 4)
 
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
@@ -356,9 +370,9 @@ func BenchmarkBuildPartsWorkers(b *testing.B) {
 		Changed: []string{"target.go"},
 		Diff:    "diff --git a/target.go b/target.go\n--- a/target.go\n+++ b/target.go\n@@ -3,3 +3,3 @@\n func Target() {\n-\tOld()\n+\tHelper()\n }\n",
 	}}
-	for _, workers := range []int{1, runtime.GOMAXPROCS(0)} {
+	for _, workers := range []int{1, chunk.ParseWorkers()} {
 		b.Run(fmt.Sprintf("workers=%d", workers), func(b *testing.B) {
-			tuning.Override(b, func(v *tuning.Values) { v.Chunk.ParseWorkers = workers })
+			overrideWorkers(b, workers)
 			b.ReportAllocs()
 			for b.Loop() {
 				if _, _, err := BuildParts(b.Context(), head, nil, nil, parts, DefaultOptions()); err != nil {

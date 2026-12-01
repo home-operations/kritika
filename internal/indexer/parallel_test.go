@@ -17,9 +17,16 @@ import (
 	"github.com/go-git/go-git/v6/plumbing/storer"
 	"github.com/go-git/go-git/v6/storage/memory"
 
+	"github.com/home-operations/kritika/internal/chunk"
 	"github.com/home-operations/kritika/internal/gittest"
-	"github.com/home-operations/kritika/internal/tuning"
 )
+
+func overrideWorkers(t testing.TB, n int) {
+	t.Helper()
+	prev := parseWorkers
+	parseWorkers = func() int { return n }
+	t.Cleanup(func() { parseWorkers = prev })
+}
 
 func largeIndexTrees(t testing.TB, count int) (head, base *object.Tree, st storer.EncodedObjectStorer) {
 	t.Helper()
@@ -167,9 +174,13 @@ func TestBuildParallelEquivalence(t *testing.T) {
 	}
 	run := func(t *testing.T, workers int, head, base *object.Tree, ignore []string, opts Options) result {
 		t.Helper()
-		tuning.Override(t, func(v *tuning.Values) { v.Chunk.ParseWorkers = workers })
+		overrideWorkers(t, workers)
 		chunks, changed, stats, err := Build(t.Context(), head, base, ignore, opts)
+		if stats.Workers != workers {
+			t.Fatalf("stats.Workers = %d, want %d", stats.Workers, workers)
+		}
 		stats.Elapsed = 0
+		stats.Workers = 0
 		return result{chunks: chunks, changed: changed, stats: stats, err: err}
 	}
 
@@ -180,18 +191,18 @@ func TestBuildParallelEquivalence(t *testing.T) {
 				tt.adjust(&opts)
 			}
 			want := run(t, 1, tt.head, tt.base, tt.ignore, opts)
-			got := run(t, 8, tt.head, tt.base, tt.ignore, opts)
+			got := run(t, 4, tt.head, tt.base, tt.ignore, opts)
 			if !errors.Is(got.err, want.err) && (got.err == nil) != (want.err == nil) {
-				t.Fatalf("err mismatch: workers=8 %v vs workers=1 %v", got.err, want.err)
+				t.Fatalf("err mismatch: workers=4 %v vs workers=1 %v", got.err, want.err)
 			}
 			if !reflect.DeepEqual(got.stats, want.stats) {
-				t.Fatalf("stats mismatch:\nworkers=8: %+v\nworkers=1: %+v", got.stats, want.stats)
+				t.Fatalf("stats mismatch:\nworkers=4: %+v\nworkers=1: %+v", got.stats, want.stats)
 			}
 			if !reflect.DeepEqual(got.changed, want.changed) {
-				t.Fatalf("changed mismatch:\nworkers=8: %v\nworkers=1: %v", got.changed, want.changed)
+				t.Fatalf("changed mismatch:\nworkers=4: %v\nworkers=1: %v", got.changed, want.changed)
 			}
 			if !reflect.DeepEqual(got.chunks, want.chunks) {
-				t.Fatalf("chunks mismatch: workers=8 len=%d vs workers=1 len=%d", len(got.chunks), len(want.chunks))
+				t.Fatalf("chunks mismatch: workers=4 len=%d vs workers=1 len=%d", len(got.chunks), len(want.chunks))
 			}
 		})
 	}
@@ -216,7 +227,7 @@ func (s *cancelAfterReads) EncodedObject(typ plumbing.ObjectType, h plumbing.Has
 
 func TestBuildMidWalkCancelNoLeak(t *testing.T) {
 	plainHead, plainBase, st := largeIndexTrees(t, 60)
-	tuning.Override(t, func(v *tuning.Values) { v.Chunk.ParseWorkers = 8 })
+	overrideWorkers(t, 4)
 
 	for _, incremental := range []bool{false, true} {
 		name := "full"
@@ -302,9 +313,9 @@ func BenchmarkIndexBuild(b *testing.B) {
 		b.Fatal(err)
 	}
 
-	for _, workers := range []int{1, runtime.GOMAXPROCS(0)} {
+	for _, workers := range []int{1, chunk.ParseWorkers()} {
 		b.Run(fmt.Sprintf("workers=%d", workers), func(b *testing.B) {
-			tuning.Override(b, func(v *tuning.Values) { v.Chunk.ParseWorkers = workers })
+			overrideWorkers(b, workers)
 			b.ReportAllocs()
 			for b.Loop() {
 				chunks, _, _, err := Build(b.Context(), head, nil, nil, DefaultOptions())

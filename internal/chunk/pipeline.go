@@ -2,13 +2,15 @@ package chunk
 
 import (
 	"context"
-	"math"
 	"runtime"
-	"runtime/debug"
 	"sync"
-
-	"github.com/home-operations/kritika/internal/tuning"
 )
+
+// defaultParseWorkers caps default parse concurrency at 4, matching
+// gotreesitter's 4-arena full-parse pool and keeping worst-case concurrent
+// parse memory (4 × 256 MiB) below gotreesitter's 2 GiB process-wide
+// runtime heap-growth hard ceiling.
+const defaultParseWorkers = 4
 
 // ParseJob is one item fed into ParseOrdered. When SkipParse is true,
 // ParseOrdered skips tree-sitter parsing and forwards Meta straight to the
@@ -29,26 +31,18 @@ type ParseResult[T any] struct {
 	Meta T
 }
 
-// ParseWorkers returns how many goroutines ParseOrdered uses when its caller
-// passes workers <= 0: tuning's Chunk.ParseWorkers when positive, or
-// GOMAXPROCS capped to the process memory limit divided by
-// Chunk.ParseMemoryBudget, with at least 1.
+// ParseWorkers returns the default number of goroutines ParseOrdered uses
+// when its caller passes workers <= 0: min(4, GOMAXPROCS), at least 1.
 func ParseWorkers() int {
-	t := tuning.Get().Chunk
-	return resolveParseWorkers(t.ParseWorkers, runtime.GOMAXPROCS(0), debug.SetMemoryLimit(-1), int64(t.ParseMemoryBudget))
+	return resolveParseWorkers(runtime.GOMAXPROCS(0))
 }
 
-func resolveParseWorkers(configured, maxProcs int, memLimit, parseBudget int64) int {
-	if configured > 0 {
-		return configured
-	}
-	n := max(maxProcs, 1)
-	if memLimit > 0 && memLimit < math.MaxInt64 && parseBudget > 0 {
-		if byMem := max(int64(1), memLimit/parseBudget); int64(n) > byMem {
-			n = int(byMem)
-		}
-	}
-	return n
+func resolveParseWorkers(maxProcs int) int {
+	return min(defaultParseWorkers, max(maxProcs, 1))
+}
+
+func maxInFlight(workers int) int {
+	return max(64, 4*workers)
 }
 
 // ParseOrdered runs produce sequentially, parses non-skipped jobs in parallel
@@ -128,10 +122,14 @@ func parseParallel[T any](
 	work func(*File, *T),
 	consume func(ParseResult[T]) error,
 ) error {
-	// Bound in-flight items to 2x workers so a slow file at the head of the
-	// reorder buffer cannot grow memory unboundedly. Sizing jobs and results
-	// to the same bound guarantees sends never block once a token is held.
-	inFlight := 2 * workers
+	// Bound in-flight items so a slow file at the head of the reorder buffer
+	// cannot grow memory unboundedly, while keeping enough runway that other
+	// workers do not starve behind a single slow file. Because each worker
+	// closes its File parse tree before sending, pending entries hold only
+	// source bytes and extracted declarations (no tree-sitter arenas). Sizing
+	// jobs and results to the same bound guarantees sends never block once a
+	// token is held.
+	inFlight := maxInFlight(workers)
 	tokens := make(chan struct{}, inFlight)
 	jobs := make(chan indexedJob[T], inFlight)
 	results := make(chan indexedResult[T], inFlight)
