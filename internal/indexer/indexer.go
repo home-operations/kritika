@@ -17,6 +17,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/go-git/go-git/v6/plumbing/object"
+	"github.com/go-git/go-git/v6/plumbing/storer"
 
 	"github.com/home-operations/kritika/internal/chunk"
 	"github.com/home-operations/kritika/internal/textcut"
@@ -83,7 +84,7 @@ func Build(
 		opts = DefaultOptions()
 	}
 	start := time.Now()
-	b := &builder{opts: opts, ignore: ignore, parser: &chunk.Parser{Limits: chunk.Limits{MaxBytes: opts.MaxFileBytes}}}
+	b := &builder{opts: opts, ignore: ignore}
 	if base == nil {
 		err = b.walkAll(ctx, head)
 	} else {
@@ -170,14 +171,131 @@ func (b *builder) ignored(path string) bool {
 	return chunk.Matches(b.ignore, path) || Unindexed(path)
 }
 
-func (b *builder) walkAll(ctx context.Context, head *object.Tree) error {
-	iter := head.Files()
-	defer iter.Close()
-	return iter.ForEach(func(f *object.File) error {
-		if ctx.Err() != nil {
-			return ctx.Err()
+type indexItemKind int
+
+const (
+	itemParsed indexItemKind = iota
+	itemWindow
+	itemSkipped
+	itemTruncated
+)
+
+type indexItem struct {
+	kind          indexItemKind
+	skippedBefore int
+	path          string
+	lang          string
+	src           []byte
+	pieces        []chunk.Decl
+}
+
+func (b *builder) walk(ctx context.Context, visit func(ctx context.Context, yield func(*object.File) error) error) error {
+	return chunk.ParseOrdered(ctx, chunk.Limits{MaxBytes: b.opts.MaxFileBytes}, 0,
+		func(pctx context.Context, emit func(chunk.ParseJob[indexItem]) error) error {
+			var files, totalBytes, skipped int
+			err := visit(pctx, func(f *object.File) error {
+				if files >= b.opts.MaxFiles || totalBytes >= b.opts.MaxBytes {
+					item := indexItem{kind: itemTruncated, skippedBefore: skipped}
+					skipped = 0
+					if err := emit(chunk.ParseJob[indexItem]{SkipParse: true, Meta: item}); err != nil {
+						return err
+					}
+					return storer.ErrStop
+				}
+				if f.Size > int64(b.opts.MaxFileBytes) || b.ignored(f.Name) {
+					skipped++
+					return nil
+				}
+				lang, decls := chunk.Language(f.Name)
+				if lang == "" {
+					skipped++
+					return nil
+				}
+				// Read once, as bytes: a binary file, which holds a NUL, is skipped. So
+				// is one that is not UTF-8, which will otherwise fail the staging insert
+				// and so the whole run, since Postgres text holds valid UTF-8 only.
+				src, err := readBlob(f)
+				if err != nil || len(src) == 0 || bytes.IndexByte(src, 0) >= 0 || !utf8.Valid(src) {
+					skipped++
+					return nil
+				}
+				if totalBytes+len(src) > b.opts.MaxBytes {
+					item := indexItem{kind: itemTruncated, skippedBefore: skipped}
+					skipped = 0
+					if err := emit(chunk.ParseJob[indexItem]{SkipParse: true, Meta: item}); err != nil {
+						return err
+					}
+					return storer.ErrStop
+				}
+				files++
+				totalBytes += len(src)
+				if !decls {
+					item := indexItem{kind: itemWindow, skippedBefore: skipped, path: f.Name, lang: lang, src: src}
+					skipped = 0
+					return emit(chunk.ParseJob[indexItem]{SkipParse: true, Meta: item})
+				}
+				item := indexItem{kind: itemParsed, skippedBefore: skipped}
+				skipped = 0
+				return emit(chunk.ParseJob[indexItem]{Path: f.Name, Src: src, Meta: item})
+			})
+			if err != nil {
+				return err
+			}
+			if skipped > 0 {
+				return emit(chunk.ParseJob[indexItem]{SkipParse: true, Meta: indexItem{kind: itemSkipped, skippedBefore: skipped}})
+			}
+			return nil
+		},
+		func(pf *chunk.File, item *indexItem) {
+			item.pieces = Pieces(pf, b.opts)
+		},
+		func(res chunk.ParseResult[indexItem]) error {
+			return b.consumeItem(res)
+		},
+	)
+}
+
+func (b *builder) consumeItem(res chunk.ParseResult[indexItem]) error {
+	item := res.Meta
+	if item.skippedBefore > 0 {
+		if len(b.chunks) >= b.opts.MaxChunks {
+			b.stats.Truncated = true
+			return ErrBudgetReached
 		}
-		return b.file(f)
+		b.stats.Skipped += item.skippedBefore
+	}
+	switch item.kind {
+	case itemSkipped:
+		return nil
+	case itemTruncated:
+		b.stats.Truncated = true
+		return ErrBudgetReached
+	case itemWindow:
+		if len(b.chunks) >= b.opts.MaxChunks {
+			b.stats.Truncated = true
+			return ErrBudgetReached
+		}
+		pf := &chunk.File{Path: item.path, Language: item.lang, Source: item.src}
+		return b.consumeFile(pf, Pieces(pf, b.opts))
+	default:
+		if len(b.chunks) >= b.opts.MaxChunks {
+			b.stats.Truncated = true
+			return ErrBudgetReached
+		}
+		return b.consumeFile(res.File, item.pieces)
+	}
+}
+
+func (b *builder) walkAll(ctx context.Context, head *object.Tree) error {
+	return b.walk(ctx, func(pctx context.Context, yield func(*object.File) error) error {
+		iter := head.Files()
+		defer iter.Close()
+		return iter.ForEach(func(f *object.File) error {
+			if pctx.Err() != nil {
+				return pctx.Err()
+			}
+			return yield(f)
+		})
 	})
 }
 
@@ -194,24 +312,30 @@ func (b *builder) walkChanged(ctx context.Context, head, base *object.Tree) ([]s
 			changed = append(changed, p)
 		}
 	}
-	for _, c := range changes {
-		if ctx.Err() != nil {
-			return nil, ctx.Err()
+	err = b.walk(ctx, func(pctx context.Context, yield func(*object.File) error) error {
+		for _, c := range changes {
+			if pctx.Err() != nil {
+				return pctx.Err()
+			}
+			note(c.From.Name)
+			note(c.To.Name)
+			if c.To.Name == "" {
+				continue
+			}
+			f, err := head.File(c.To.Name)
+			if err != nil {
+				continue
+			}
+			if err := yield(f); err != nil {
+				if errors.Is(err, storer.ErrStop) {
+					return nil
+				}
+				return err
+			}
 		}
-		note(c.From.Name)
-		note(c.To.Name)
-		if c.To.Name == "" {
-			continue
-		}
-		f, err := head.File(c.To.Name)
-		if err != nil {
-			continue
-		}
-		if err := b.file(f); err != nil {
-			return changed, err
-		}
-	}
-	return changed, nil
+		return nil
+	})
+	return changed, err
 }
 
 func (b *builder) file(f *object.File) error {
@@ -228,9 +352,6 @@ func (b *builder) file(f *object.File) error {
 		b.stats.Skipped++
 		return nil
 	}
-	// Read once, as bytes: a binary file, which holds a NUL, is skipped. So
-	// is one that is not UTF-8, which will otherwise fail the staging insert
-	// and so the whole run, since Postgres text holds valid UTF-8 only.
 	src, err := readBlob(f)
 	if err != nil || len(src) == 0 || bytes.IndexByte(src, 0) >= 0 || !utf8.Valid(src) {
 		b.stats.Skipped++
@@ -240,14 +361,18 @@ func (b *builder) file(f *object.File) error {
 		b.stats.Truncated = true
 		return ErrBudgetReached
 	}
-	b.stats.Files++
-	b.stats.Bytes += len(src)
 	pf := b.parser.Parse(f.Name, src)
 	defer pf.Close()
+	return b.consumeFile(pf, Pieces(pf, b.opts))
+}
+
+func (b *builder) consumeFile(pf *chunk.File, pieces []chunk.Decl) error {
+	b.stats.Files++
+	b.stats.Bytes += len(pf.Source)
 	if len(pf.Decls) > 0 {
 		b.stats.Parsed++
 	}
-	for _, d := range Pieces(pf, b.opts) {
+	for _, d := range pieces {
 		// A window of a file without declarations can be white space
 		// alone, a line too long to share a window with its neighbours, and
 		// a piece cut to MaxChunkBytes can keep only its white space.
@@ -269,7 +394,7 @@ func (b *builder) file(f *object.File) error {
 			signature = textcut.Prefix(string(head[:min(len(head), most+1)]), most)
 		}
 		b.chunks = append(b.chunks, Chunk{
-			Path: f.Name, Language: pf.Language, Symbol: d.Symbol, Kind: d.Kind, Scope: d.Scope,
+			Path: pf.Path, Language: pf.Language, Symbol: d.Symbol, Kind: d.Kind, Scope: d.Scope,
 			StartLine: d.StartLine, EndLine: d.EndLine, Text: text, Signature: signature,
 		})
 	}

@@ -60,7 +60,8 @@ func run() (err error) {
 	logger := newLogger(cfg)
 	slog.SetDefault(logger)
 	model.Version = version
-	logger.Info("starting kritika", "version", version, "commit", commit, "command", "run", "metrics_addr", cfg.MetricsAddr)
+	logger.Info("starting kritika", "version", version, "commit", commit, "command", "run", "metrics_addr", cfg.MetricsAddr,
+		"cpus", runtime.NumCPU(), "gomaxprocs", runtime.GOMAXPROCS(0))
 
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()

@@ -281,7 +281,7 @@ func wholeContext(
 	}
 	logger.Info("context built", "overlay", stats.Overlay, "definitions", stats.Definitions, "callers", stats.Callers,
 		"identifiers", stats.Identifiers, "files_scanned", stats.FilesScanned, "files_parsed", stats.FilesParsed,
-		"scan_truncated", stats.ScanTruncated, "elapsed", stats.Elapsed.Round(time.Millisecond))
+		"scan_truncated", stats.ScanTruncated, "workers", chunk.ParseWorkers(), "elapsed", stats.Elapsed.Round(time.Millisecond))
 	return chunks, nil
 }
 

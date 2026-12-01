@@ -31,76 +31,97 @@ func scanParts(ctx context.Context, builders []*builder, stats *Stats) error {
 	if len(wanted) == 0 || builders[0].in.Head == nil {
 		return ctx.Err()
 	}
+	type scanWork struct {
+		hits  []hit
+		decls []*chunk.Decl
+	}
 	b := builders[0]
-	iter := b.in.Head.Files()
-	defer iter.Close()
-	return iter.ForEach(func(f *object.File) error {
-		if ctx.Err() != nil {
-			return ctx.Err()
-		}
-		if stats.FilesScanned >= b.opts.MaxScanFiles || stats.BytesScanned >= b.opts.MaxScanBytes {
-			stats.ScanTruncated = true
-			return storer.ErrStop
-		}
-		if f.Size > int64(b.opts.MaxFileBytes) || b.ignored(f.Name) {
-			return nil
-		}
-		if _, decls := chunk.Language(f.Name); !decls {
-			return nil
-		}
-		src := b.readFile(f)
-		if src == nil {
-			return nil
-		}
-		stats.FilesScanned++
-		stats.BytesScanned += len(src)
-		var hits []hit
-		line := 1
-		last := 0
-		for i := 0; i < len(src); {
-			if !wordStart(src[i]) {
-				i++
-				continue
+	var filesScanned, bytesScanned int
+	var scanTruncated bool
+	err := chunk.ParseOrdered(ctx, chunk.Limits{MaxBytes: b.opts.MaxFileBytes}, 0,
+		func(pctx context.Context, emit func(chunk.ParseJob[scanWork]) error) error {
+			iter := b.in.Head.Files()
+			defer iter.Close()
+			return iter.ForEach(func(f *object.File) error {
+				if pctx.Err() != nil {
+					return pctx.Err()
+				}
+				if filesScanned >= b.opts.MaxScanFiles || bytesScanned >= b.opts.MaxScanBytes {
+					scanTruncated = true
+					return storer.ErrStop
+				}
+				if f.Size > int64(b.opts.MaxFileBytes) || b.ignored(f.Name) {
+					return nil
+				}
+				if _, decls := chunk.Language(f.Name); !decls {
+					return nil
+				}
+				src := b.readFile(f)
+				if src == nil {
+					return nil
+				}
+				filesScanned++
+				bytesScanned += len(src)
+				var hits []hit
+				line := 1
+				last := 0
+				for i := 0; i < len(src); {
+					if !wordStart(src[i]) {
+						i++
+						continue
+					}
+					j := i + 1
+					for j < len(src) && (wordStart(src[j]) || '0' <= src[j] && src[j] <= '9') {
+						j++
+					}
+					if len(wanted[string(src[i:j])]) > 0 {
+						line += bytes.Count(src[last:i], []byte{'\n'})
+						last = i
+						hits = append(hits, hit{string(src[i:j]), line})
+					}
+					i = j
+				}
+				if len(hits) == 0 {
+					return nil
+				}
+				return emit(chunk.ParseJob[scanWork]{Path: f.Name, Src: src, Meta: scanWork{hits: hits}})
+			})
+		},
+		func(pf *chunk.File, w *scanWork) {
+			if len(pf.Decls) > 0 {
+				w.decls = users(pf, w.hits, b.opts.MaxDeclLines)
 			}
-			j := i + 1
-			for j < len(src) && (wordStart(src[j]) || '0' <= src[j] && src[j] <= '9') {
-				j++
+		},
+		func(res chunk.ParseResult[scanWork]) error {
+			pf := res.File
+			stats.FilesParsed++
+			if len(pf.Decls) == 0 {
+				return nil
 			}
-			if len(wanted[string(src[i:j])]) > 0 {
-				line += bytes.Count(src[last:i], []byte{'\n'})
-				last = i
-				hits = append(hits, hit{string(src[i:j]), line})
-			}
-			i = j
-		}
-		if len(hits) == 0 {
-			return nil
-		}
-		pf := b.parser.Parse(f.Name, src)
-		defer pf.Close()
-		stats.FilesParsed++
-		if len(pf.Decls) == 0 {
-			return nil
-		}
-		seenDecl := map[string]bool{}
-		for i, decl := range users(pf, hits, b.opts.MaxDeclLines) {
-			h := hits[i]
-			if decl == nil {
-				continue
-			}
-			key := h.word + "\x00" + f.Name + "\x00" + decl.Symbol
-			if seenDecl[key] {
-				continue
-			}
-			seenDecl[key] = true
-			for _, target := range wanted[h.word] {
-				if !target.builder.overlayDecls[f.Name+"\x00"+decl.Symbol] {
-					target.builder.addCandidate(pf, decl, h.line, h.word, target.changed)
+			seenDecl := map[string]bool{}
+			for i, decl := range res.Meta.decls {
+				h := res.Meta.hits[i]
+				if decl == nil {
+					continue
+				}
+				key := h.word + "\x00" + pf.Path + "\x00" + decl.Symbol
+				if seenDecl[key] {
+					continue
+				}
+				seenDecl[key] = true
+				for _, target := range wanted[h.word] {
+					if !target.builder.overlayDecls[pf.Path+"\x00"+decl.Symbol] {
+						target.builder.addCandidate(pf, decl, h.line, h.word, target.changed)
+					}
 				}
 			}
-		}
-		return nil
-	})
+			return nil
+		},
+	)
+	stats.FilesScanned += filesScanned
+	stats.BytesScanned += bytesScanned
+	stats.ScanTruncated = stats.ScanTruncated || scanTruncated
+	return err
 }
 
 // hit is a wanted word that a file's text holds, and its line.

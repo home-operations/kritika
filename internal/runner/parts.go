@@ -15,6 +15,7 @@ import (
 	"golang.org/x/sync/errgroup"
 
 	"github.com/home-operations/kritika/internal/agent"
+	"github.com/home-operations/kritika/internal/chunk"
 	"github.com/home-operations/kritika/internal/contextpack"
 	"github.com/home-operations/kritika/internal/gitfetch"
 	"github.com/home-operations/kritika/internal/indexer"
@@ -89,7 +90,7 @@ func partPrompts(
 		return nil, nil, nil, fmt.Errorf("runner: context stages of parts: %w", err)
 	}
 	logger.Info("parts context built", "parts", len(shares), "files_scanned", stats.FilesScanned, "files_parsed", stats.FilesParsed,
-		"bytes_scanned", stats.BytesScanned, "truncated", stats.ScanTruncated, "elapsed", stats.Elapsed)
+		"bytes_scanned", stats.BytesScanned, "truncated", stats.ScanTruncated, "workers", chunk.ParseWorkers(), "elapsed", stats.Elapsed)
 	if excludeFromSimilar(ctx, p, secrets, res, logger) {
 		similar, err := partSimilarCode(ctx, p, secrets, diffs, indexer.Indexable(head, res.Changed), logger)
 		if err != nil {
