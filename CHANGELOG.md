@@ -1,5 +1,44 @@
 # Changelog
 
+## [0.0.131](https://github.com/home-operations/kritika/compare/0.0.130...0.0.131) (2026-12-01)
+
+
+### ⚠ BREAKING CHANGES
+
+* **go:** update module github.com/odvcencio/gotreesitter (v0.58.0 → v0.59.0) ([#1607](https://github.com/home-operations/kritika/issues/1607))
+
+### Features
+
+* **go:** update module github.com/odvcencio/gotreesitter (v0.58.0 → v0.59.0) ([#1607](https://github.com/home-operations/kritika/issues/1607)) ([888a5da](https://github.com/home-operations/kritika/commit/888a5dab4472167107ae607be68846f32d763fbe))
+
+
+### Performance Improvements
+
+* **chunk:** parallelize repository file parsing in context scan and indexer ([#1602](https://github.com/home-operations/kritika/issues/1602)) ([8038b2f](https://github.com/home-operations/kritika/commit/8038b2ff0902c28494b7fec6453998aa30f8de0a))
+
+
+### Tests
+
+* **executor:** keep client-go's error pause out of the synctest bubbles ([#1600](https://github.com/home-operations/kritika/issues/1600)) ([df91159](https://github.com/home-operations/kritika/commit/df91159b6b0b1ade82c7b7a0f63b6e97d1622711))
+
+
+### Miscellaneous Chores
+
+* **github-action:** update action jdx/mise-action (v5.3.0 → v5.4.0) ([#1604](https://github.com/home-operations/kritika/issues/1604)) ([a59e60a](https://github.com/home-operations/kritika/commit/a59e60a4d765d1c353e1f4d6ad7c9e2f18544920))
+* **github-release:** update release burntsushi/ripgrep (15.1.0 → 15.2.0) ([#1589](https://github.com/home-operations/kritika/issues/1589)) ([1594d78](https://github.com/home-operations/kritika/commit/1594d78185559a65988987764699efc1f7842cde))
+* **github-release:** update release burntsushi/ripgrep to v16 ([#1590](https://github.com/home-operations/kritika/issues/1590)) ([45dba98](https://github.com/home-operations/kritika/commit/45dba9878efacec0b817ad3329c16fe519ada9bb))
+* **go:** update module github.com/anthropics/anthropic-sdk-go/v2 (v2.15.0 → v2.16.0) ([#1595](https://github.com/home-operations/kritika/issues/1595)) ([d8ad374](https://github.com/home-operations/kritika/commit/d8ad37401da5ebb4f85fb49e10c9b2489a34e5a3))
+* **go:** update module github.com/anthropics/anthropic-sdk-go/v2 (v2.16.0 → v2.17.0) ([#1605](https://github.com/home-operations/kritika/issues/1605)) ([eda939d](https://github.com/home-operations/kritika/commit/eda939d001288dd46af65b75065aaed7fd3605c9))
+* **go:** update module github.com/jdx/packslip/go (v1.11.5 → v1.11.6) ([#1594](https://github.com/home-operations/kritika/issues/1594)) ([40e5282](https://github.com/home-operations/kritika/commit/40e5282918b4dc91aea5719ff6d9fe5e571f9836))
+* **go:** update module github.com/modelcontextprotocol/go-sdk (v1.8.0 → v1.9.0) ([#1593](https://github.com/home-operations/kritika/issues/1593)) ([01d1b7f](https://github.com/home-operations/kritika/commit/01d1b7f91ba92aaf6fdd8d3fdb8f7e09347a79a8))
+* **go:** update module github.com/openai/openai-go/v3 (v3.108.0 → v3.109.0) ([#1596](https://github.com/home-operations/kritika/issues/1596)) ([05d435b](https://github.com/home-operations/kritika/commit/05d435bbe8c91b1a7c0e2245a06003bf07c85103))
+* **go:** update module gitlab.com/gitlab-org/api/client-go/v3 (v3.57.0 → v3.58.0) ([#1592](https://github.com/home-operations/kritika/issues/1592)) ([d1cf427](https://github.com/home-operations/kritika/commit/d1cf427e3ac7ac87732ec14574b5be9c6e991c21))
+* **go:** update module gitlab.com/gitlab-org/api/client-go/v3 (v3.58.0 → v3.59.0) ([#1597](https://github.com/home-operations/kritika/issues/1597)) ([dddbe38](https://github.com/home-operations/kritika/commit/dddbe3802e7583c710700b1f95537aca2fc933fb))
+* **mise:** update tool pnpm (12.23.0 → 12.24.0) ([#1598](https://github.com/home-operations/kritika/issues/1598)) ([1b449cb](https://github.com/home-operations/kritika/commit/1b449cb2f46c0c465e8407b2ad541715f3fd1d44))
+* **npm:** update dependency layerchart (2.13.0 → 2.14.0) ([#1599](https://github.com/home-operations/kritika/issues/1599)) ([70b99f9](https://github.com/home-operations/kritika/commit/70b99f97fb413427dea2be8ea1e676320ff091f1))
+* **npm:** update dependency marked (18.3.0 → 18.4.0) ([#1606](https://github.com/home-operations/kritika/issues/1606)) ([dc1a27d](https://github.com/home-operations/kritika/commit/dc1a27d5fe6ecbe46f1dc202aa17de6850ba911c))
+* **npm:** update dependency oxlint (1.95.0 → 1.96.0) ([#1601](https://github.com/home-operations/kritika/issues/1601)) ([63d5262](https://github.com/home-operations/kritika/commit/63d5262f60ed1adaead2b35d64681262d8113780))
+
 ## [0.0.130](https://github.com/home-operations/kritika/compare/0.0.129...0.0.130) (2026-11-29)
 
 
