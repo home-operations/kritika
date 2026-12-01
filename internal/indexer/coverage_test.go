@@ -120,8 +120,8 @@ var corpus = []struct {
 	},
 	{
 		path:    "error.hpp",
-		src:     "public:\n#if !defined(DOCS)\n  ::x; f();\nint run() { return 1; }\n",
-		symbols: map[string]string{"  ::x; f();": "public", "int run() { return 1; }": "run"},
+		src:     "struct a : b<c>\n#endif 1;\nint run() { return 1; }\n",
+		symbols: map[string]string{"#endif 1;": "a", "int run() { return 1; }": "run"},
 	},
 }
 

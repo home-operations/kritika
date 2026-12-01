@@ -30,39 +30,50 @@ func comment(typ string) bool { return strings.HasSuffix(typ, "comment") }
 // and a node that continues onto the line began on a lead line. continued is
 // the 1-based lines, in order, that a lead node which began above continues
 // onto, such as the lines of a block comment after its first, each with
-// where text past the lead nodes starts on it.
-func leadLines(root *gotreesitter.Node, lang *gotreesitter.Language, src []byte, text [][2]int) (lead []bool, continued []continuation) {
+// where text past the lead nodes starts on it. deep reports a tree that
+// nests past maxDepth, which the walk stops at.
+func leadLines(
+	root *gotreesitter.Node, lang *gotreesitter.Language, src []byte, text [][2]int,
+) (lead []bool, continued []continuation, deep bool) {
 	// reach is, by 0-based row, the end of the row's text that lead nodes
 	// fill from its start, with only white space between them, or, once
 	// something else stops them, where that thing starts, so that the white
 	// space before it is walked once. from is the 1-based line where a lead
 	// node that continues onto the row began.
 	reach, from := make([]int, len(text)), make([]int, len(text))
-	var walk func(n *gotreesitter.Node)
-	walk = func(n *gotreesitter.Node) {
-		if !leads(n.Type(lang)) {
-			for i := range n.ChildCount() {
-				walk(n.Child(i))
-			}
+	// held says that n is inside a lead node, whose lines are marked
+	// already and whose nodes count for the depth alone.
+	var walk func(n *gotreesitter.Node, depth int, held bool)
+	walk = func(n *gotreesitter.Node, depth int, held bool) {
+		if deep = deep || depth > maxDepth; deep {
 			return
 		}
-		first, last := int(n.StartPoint().Row), int(n.EndPoint().Row)
-		if last > first && n.EndPoint().Column == 0 {
-			last-- // a line comment that holds its newline
+		if !held && leads(n.Type(lang)) {
+			held = true
+			first, last := int(n.StartPoint().Row), int(n.EndPoint().Row)
+			if last > first && n.EndPoint().Column == 0 {
+				last-- // a line comment that holds its newline
+			}
+			for row := first; row <= last && row < len(text); row++ {
+				lo, hi := text[row][0], text[row][1]
+				p := skipSpace(src, cmp.Or(reach[row], lo), hi)
+				reach[row] = p
+				if int(n.StartByte()) <= p {
+					reach[row] = max(p, int(n.EndByte()))
+				}
+				if row > first {
+					from[row] = first + 1
+				}
+			}
 		}
-		for row := first; row <= last && row < len(text); row++ {
-			lo, hi := text[row][0], text[row][1]
-			p := skipSpace(src, cmp.Or(reach[row], lo), hi)
-			reach[row] = p
-			if int(n.StartByte()) <= p {
-				reach[row] = max(p, int(n.EndByte()))
-			}
-			if row > first {
-				from[row] = first + 1
-			}
+		for _, c := range n.Children() {
+			walk(c, depth+1, held)
 		}
 	}
-	walk(root)
+	walk(root, 1, false)
+	if deep {
+		return nil, nil, true
+	}
 	lead = make([]bool, len(text)+1)
 	for row := range text {
 		// A blank line inside a block comment is the comment's, while one
@@ -82,7 +93,7 @@ func leadLines(root *gotreesitter.Node, lang *gotreesitter.Language, src []byte,
 			continued = append(continued, c)
 		}
 	}
-	return lead, continued
+	return lead, continued, false
 }
 
 // continuation is a line that a lead node which began on a line above

@@ -59,13 +59,13 @@ type Limits struct {
 // A parse has no timeout. Every limit on it counts the parser's work, not
 // time, so that a file is cut the same on a loaded machine as on an idle
 // one, which the index's chunks and the vectors kept by their text rely on.
-// A deadline that cuts error recovery short returns a tree other than an
-// unbounded parse's, with no error and an accepted stop reason
+// On the library's older engine, which a parse falls back to when the core
+// declines it, a deadline that cuts error recovery short returns a tree
+// other than an unbounded parse's, with no error and an accepted stop reason
 // (odvcencio/gotreesitter#1600), so a timeout added here would also have to
 // drop a tree whose RetryStopReason, added by odvcencio/gotreesitter#1619,
-// is not ParseStopNone. Tuning's Chunk.ParseMemoryBudget and
-// Chunk.ParseStackDepth, which a parser takes when it is made, and the
-// library's own per-byte limits stop pathological inputs in about a second.
+// is not ParseStopNone. Tuning's Chunk.ParseMemoryBudget, which a parser
+// takes when it is made, stops a parse that outgrows it.
 
 // Parser cuts files. It caches one tree-sitter parser per language and
 // serialises every parse, since parsers are not safe for concurrent use.
@@ -111,8 +111,9 @@ type File struct {
 
 // Parse cuts src into declarations. Some cases return a File with no
 // declarations and a nil error. They are a path with no grammar, a grammar
-// with no tags query, a file over the byte limit, and a failed parse. Those
-// are the fixed-window cases, not failures.
+// with no tags query, a file over the byte limit, a failed parse, and a tree
+// whose error nodes are too wide or whose nesting is too deep to outline.
+// Those are the fixed-window cases, not failures.
 func (p *Parser) Parse(path string, src []byte) *File {
 	f := &File{Path: path, Source: src}
 	if len(src) == 0 || len(src) > cmp.Or(p.Limits.MaxBytes, int(tuning.Get().Chunk.MaxFileBytes)) || bytes.IndexByte(src, 0) >= 0 {
@@ -129,17 +130,26 @@ func (p *Parser) Parse(path string, src []byte) *File {
 	p.mu.Lock()
 	tree, err := lp.parser.ParseStrict(src)
 	p.mu.Unlock()
-	// A parse stopped early returns its partial tree with the error. One
-	// that recovers from errors can also return a tree that ends before the
-	// source does, with none: odvcencio/gotreesitter#1632 fixed some C++
+	// A parse stopped early returns an error. One that the library's older
+	// engine recovers from errors in can also return a tree that ends before
+	// the source does, with none: odvcencio/gotreesitter#1632 fixed some C++
 	// cases, and others are not fixed upstream.
 	if err != nil || tree == nil || tree.RootNode() == nil ||
 		int(tree.RootNode().EndByte()) < len(bytes.TrimRightFunc(src, unicode.IsSpace)) {
 		tree.Release()
 		return f
 	}
-	f.lang, f.tree, f.lineOffsets = lp.lang, tree, lineStarts(src)
-	f.Decls, f.continued = declarations(lp, tree, src, f.lineOffsets)
+	if wideErrors(tree.RootNode()) {
+		tree.Release()
+		return f
+	}
+	starts := lineStarts(src)
+	decls, continued, ok := declarations(lp, tree, src, starts)
+	if !ok {
+		tree.Release()
+		return f
+	}
+	f.lang, f.tree, f.lineOffsets, f.Decls, f.continued = lp.lang, tree, starts, decls, continued
 	return f
 }
 
@@ -165,9 +175,7 @@ func (p *Parser) language(path string) *languageParser {
 	}
 	lang := entry.Language()
 	parser := gotreesitter.NewParser(lang)
-	t := tuning.Get().Chunk
-	parser.SetMemoryBudgetBytes(int64(t.ParseMemoryBudget))
-	parser.SetParseWorkLimits(gotreesitter.ParseWorkLimits{StackDepthLimit: t.ParseStackDepth})
+	parser.SetMemoryBudgetBytes(int64(tuning.Get().Chunk.ParseMemoryBudget))
 	lp := &languageParser{entry: *entry, lang: lang, parser: parser}
 	if q := strings.TrimSpace(grammars.ResolveTagsQuery(*entry)); q != "" {
 		// A tags query that fails to compile leaves the language without
@@ -186,11 +194,15 @@ func (p *Parser) language(path string) *languageParser {
 // them. The other is the root's children: every top-level statement, so a
 // type or constant block that the tags query does not cover still becomes a
 // chunk. It also returns the lines that a lead node continues onto, as
-// leadLines does.
-func declarations(lp *languageParser, tree *gotreesitter.Tree, src []byte, starts []int) (decls []Decl, continued []continuation) {
+// leadLines does. ok is false for a tree that nests past maxDepth, which has
+// no declarations.
+func declarations(lp *languageParser, tree *gotreesitter.Tree, src []byte, starts []int) (decls []Decl, continued []continuation, ok bool) {
 	root := tree.RootNode()
 	text := lineTexts(src, starts)
-	lead, continued := leadLines(root, lp.lang, src, text)
+	lead, continued, deep := leadLines(root, lp.lang, src, text)
+	if deep {
+		return nil, nil, false
+	}
 	var out []Decl
 	seen := map[[2]int]bool{}
 	// A statement holding one outlined symbol over the same lines (a Go
@@ -239,8 +251,7 @@ func declarations(lp *languageParser, tree *gotreesitter.Tree, src []byte, start
 	// loose holds the attributes and decorators at the top level, which the
 	// declaration below them usually takes in.
 	var loose []Decl
-	for i := range root.ChildCount() {
-		c := root.Child(i)
+	for _, c := range root.Children() {
 		typ := c.Type(lp.lang)
 		// Error recovery can leave a grammar's hidden nodes (a
 		// translation_unit_repeat1) at the top level in place of the
@@ -286,7 +297,7 @@ func declarations(lp *languageParser, tree *gotreesitter.Tree, src []byte, start
 	slices.SortFunc(out, func(a, b Decl) int {
 		return cmp.Or(cmp.Compare(a.StartByte, b.StartByte), cmp.Compare(b.EndByte, a.EndByte))
 	})
-	return out, continued
+	return out, continued, true
 }
 
 // takeLeads widens each declaration of out over the lead lines directly
@@ -417,9 +428,8 @@ func nodeAt(root *gotreesitter.Node, start, end uint32) *gotreesitter.Node {
 			return n
 		}
 		var next *gotreesitter.Node
-		for i := range n.NamedChildCount() {
-			c := n.NamedChild(i)
-			if c.StartByte() <= start && c.EndByte() >= end {
+		for _, c := range n.Children() {
+			if c.IsNamed() && c.StartByte() <= start && c.EndByte() >= end {
 				next = c
 				break
 			}
@@ -451,8 +461,10 @@ func nameOf(n *gotreesitter.Node, lang *gotreesitter.Language, src []byte) (name
 	if name == "" {
 		// A block of specs (Go's const and type groups) takes its first
 		// member's name. A bare identifier child is the name itself.
-		for i := range n.NamedChildCount() {
-			c := n.NamedChild(i)
+		for _, c := range n.Children() {
+			if !c.IsNamed() {
+				continue
+			}
 			if strings.Contains(c.Type(lang), "identifier") && c.ChildCount() == 0 {
 				name = c.Text(src)
 			} else if strings.Contains(c.Type(lang), "spec") || strings.Contains(c.Type(lang), "declarator") {
@@ -592,8 +604,8 @@ func (f *File) identifiers(lines []int, yield func(line int, id string)) {
 			}
 			return
 		}
-		for i := range n.ChildCount() {
-			walk(n.Child(i))
+		for _, c := range n.Children() {
+			walk(c)
 		}
 	}
 	walk(f.tree.RootNode())

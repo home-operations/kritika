@@ -43,8 +43,9 @@ func wrapped(out []Decl, top []int, d Decl, lead []bool, bare *gotreesitter.Node
 func alone(n *gotreesitter.Node, lang *gotreesitter.Language, start, end uint32) bool {
 	for depth := 0; n != nil; depth++ {
 		var next *gotreesitter.Node
-		for i := range n.NamedChildCount() {
-			switch c := n.NamedChild(i); {
+		for _, c := range n.Children() {
+			switch {
+			case !c.IsNamed():
 			case next == nil && c.StartByte() <= start && c.EndByte() >= end:
 				next = c
 			case depth > 0 && !leads(c.Type(lang)):
@@ -75,8 +76,8 @@ func governs(n *gotreesitter.Node, lang *gotreesitter.Language, start, end uint3
 		if !spans(c) {
 			return false
 		}
-		for i := range c.NamedChildCount() {
-			if spans(c.NamedChild(i)) {
+		for _, cc := range c.Children() {
+			if cc.IsNamed() && spans(cc) {
 				return false
 			}
 		}
@@ -84,8 +85,7 @@ func governs(n *gotreesitter.Node, lang *gotreesitter.Language, start, end uint3
 	}
 	for n != nil && !is(n) {
 		var next *gotreesitter.Node
-		for i := range n.ChildCount() {
-			c := n.Child(i)
+		for i, c := range n.Children() {
 			switch field := n.FieldNameForChild(i, lang); {
 			case field == "condition":
 				return true
