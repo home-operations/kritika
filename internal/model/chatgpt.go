@@ -93,6 +93,8 @@ type ChatGPTConfig struct {
 // Every request is sent once. The gateway owns retrying.
 type ChatGPT struct {
 	client            openai.Client
+	httpClient        *http.Client
+	baseURL           string
 	provider          string
 	tokens            TokenSource
 	now               func() time.Time
@@ -112,17 +114,17 @@ func NewChatGPT(cfg ChatGPTConfig) (*ChatGPT, error) {
 	if err := checkBaseURL(baseURL); err != nil {
 		return nil, fmt.Errorf("model: chatgpt: %w", err)
 	}
-	// The empty key keeps the client from reading OPENAI_API_KEY. Each
-	// request carries the plan's token instead.
 	opts := append(withoutEnvironment(),
-		option.WithBaseURL(baseURL), option.WithAPIKey(""), option.WithHeader("User-Agent", userAgent()),
+		option.WithBaseURL(withoutUserinfo(baseURL)), option.WithHeader("User-Agent", userAgent()),
 		option.WithMaxRetries(0), option.WithRequestTimeout(cmp.Or(cfg.RequestTimeout, tuning.Get().Model.DefaultStepTimeout)),
 	)
-	if cfg.HTTPClient != nil {
-		opts = append(opts, option.WithHTTPClient(cfg.HTTPClient))
-	}
-	return &ChatGPT{client: openai.NewClient(opts...), provider: cfg.Provider, tokens: cfg.Tokens, now: time.Now,
-		observeAllowances: cfg.ObserveAllowances}, nil
+	return &ChatGPT{client: openai.NewClient(opts...), httpClient: cfg.HTTPClient, baseURL: baseURL, provider: cfg.Provider,
+		tokens: cfg.Tokens, now: time.Now, observeAllowances: cfg.ObserveAllowances}, nil
+}
+
+// withToken sends one request with the plan's token.
+func (c *ChatGPT) withToken(token string) option.RequestOption {
+	return option.WithHTTPClient(bearerClient(c.httpClient, c.baseURL, token))
 }
 
 // Step implements Stepper. Every call on the plan, failed or not, is
@@ -201,7 +203,7 @@ func (c *ChatGPT) step(ctx context.Context, params responses.ResponseNewParams, 
 	}
 	params.Model = modelID
 	var raw *http.Response
-	stream := c.client.Responses.NewStreaming(ctx, params, option.WithAPIKey(token), option.WithResponseInto(&raw))
+	stream := c.client.Responses.NewStreaming(ctx, params, c.withToken(token), option.WithResponseInto(&raw))
 	defer func() { _ = stream.Close() }()
 	var allowances []chatgpt.Allowance
 	if raw != nil {

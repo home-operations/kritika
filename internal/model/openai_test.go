@@ -721,9 +721,12 @@ func TestOpenAIPartHeader(t *testing.T) {
 }
 
 // TestOpenAIClientsDropEnvironmentHeaders: the headers that openai-go adds
-// from OPENAI_ORG_ID, OPENAI_PROJECT_ID and OPENAI_CUSTOM_HEADERS never leave
-// kritika, whichever OpenAI client sends the request.
+// from OPENAI_ORG_ID, OPENAI_PROJECT_ID and OPENAI_CUSTOM_HEADERS, and the
+// keys of OPENAI_API_KEY and OPENAI_ADMIN_KEY, never leave kritika, whichever
+// OpenAI client sends the request.
 func TestOpenAIClientsDropEnvironmentHeaders(t *testing.T) {
+	t.Setenv("OPENAI_API_KEY", "key-env")
+	t.Setenv("OPENAI_ADMIN_KEY", "admin-env")
 	t.Setenv("OPENAI_ORG_ID", "org-env")
 	t.Setenv("OPENAI_PROJECT_ID", "proj-env")
 	t.Setenv("OPENAI_CUSTOM_HEADERS", "X-From-Env: leaked\nX-Also: leaked\ncontent-type: text/plain\nAccept: text/plain\nAuthorization: Bearer env\nUser-Agent: env")
@@ -743,7 +746,7 @@ func TestOpenAIClientsDropEnvironmentHeaders(t *testing.T) {
 		if got := h.Get("User-Agent"); got != userAgent() {
 			t.Errorf("User-Agent = %q, want %q", got, userAgent())
 		}
-		if got := h.Get("Authorization"); got == "" || got == "Bearer env" {
+		if got := h.Get("Authorization"); got == "" || strings.HasSuffix(got, "env") {
 			t.Errorf("Authorization = %q, want the configured credential", got)
 		}
 	}

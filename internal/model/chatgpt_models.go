@@ -4,8 +4,6 @@ import (
 	"context"
 	"fmt"
 	"strings"
-
-	"github.com/openai/openai-go/v4/option"
 )
 
 type chatGPTCatalogModel struct {
@@ -51,7 +49,7 @@ func (c *ChatGPT) catalog(ctx context.Context, token string) ([]string, error) {
 		var catalog struct {
 			Models []chatGPTCatalogModel `json:"models"`
 		}
-		if err := c.client.Get(fetchCtx, "models", nil, &catalog, option.WithAPIKey(token)); err != nil {
+		if err := c.client.Get(fetchCtx, "models", nil, &catalog, c.withToken(token)); err != nil {
 			return nil, c.refused(fetchCtx, token, fmt.Errorf("model: chatgpt: model catalog: %w", err))
 		}
 		var models []string

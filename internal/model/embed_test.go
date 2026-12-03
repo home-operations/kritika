@@ -104,6 +104,25 @@ func TestOpenAIEmbedderResponseIndices(t *testing.T) {
 	}
 }
 
+func TestOpenAIEmbedderRefusesNonFloatEmbeddings(t *testing.T) {
+	for _, tt := range []struct{ name, embedding string }{
+		{"base64 string", `"AAAAPwAAgL4="`},
+		{"empty array", `[]`},
+		{"array of strings", `["0.5"]`},
+		{"null", `null`},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			srv, _ := fakeProvider(t, http.StatusOK,
+				`{"object":"list","model":"emb","data":[{"index":0,"embedding":`+tt.embedding+`}],"usage":{"prompt_tokens":1,"total_tokens":1}}`)
+			// No configured dimensions, so only the vector's own check can refuse it.
+			vecs, _, err := NewOpenAIEmbedder(srv.URL, "k", "emb", 0).Embed(t.Context(), []string{"a"})
+			if err == nil {
+				t.Fatalf("Embed = %v, want an error", vecs)
+			}
+		})
+	}
+}
+
 func TestOpenAIEmbedderPreservesPartialUsage(t *testing.T) {
 	for _, tt := range []struct {
 		name       string
