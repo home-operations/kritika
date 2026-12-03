@@ -902,7 +902,7 @@ tools:
   # renovate: datasource=github-releases depName=BurntSushi/ripgrep
   aqua:BurntSushi/ripgrep: 16.0.0
   # renovate: datasource=github-releases depName=home-operations/flate
-  packslip:github.com/home-operations/flate: v0.8.1
+  packslip:github.com/home-operations/flate: v0.8.2
 ```
 
 Then give Renovate the manager. It takes the tag as the version, so the
