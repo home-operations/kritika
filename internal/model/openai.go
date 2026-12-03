@@ -13,9 +13,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/openai/openai-go/v3"
-	"github.com/openai/openai-go/v3/option"
-	"github.com/openai/openai-go/v3/shared"
+	"github.com/openai/openai-go/v4"
+	"github.com/openai/openai-go/v4/option"
+	"github.com/openai/openai-go/v4/shared"
 
 	"github.com/home-operations/kritika/internal/tuning"
 )
@@ -116,11 +116,15 @@ type OpenAI struct {
 // withoutEnvironment deletes the headers that openai.NewClient adds from the
 // environment: OPENAI_ORG_ID, OPENAI_PROJECT_ID, and OPENAI_CUSTOM_HEADERS.
 // Otherwise they reach every OpenAI-compatible provider, the ChatGPT backend,
-// and the gateway alike. openai-go has no opt-out like anthropic-sdk-go's
-// WithoutEnvironmentDefaults. kritika always sets the key and base URL. It
-// goes before kritika's own headers, which a custom header can name.
+// and the gateway alike. It empties the keys of OPENAI_API_KEY and
+// OPENAI_ADMIN_KEY too: kritika sends its own (bearerTransport). openai-go
+// has no opt-out like anthropic-sdk-go's WithoutEnvironmentDefaults. kritika
+// always sets the base URL. It goes before kritika's own headers, which a
+// custom header can name.
 func withoutEnvironment() []option.RequestOption {
-	opts := []option.RequestOption{option.WithHeaderDel("OpenAI-Organization"), option.WithHeaderDel("OpenAI-Project")}
+	opts := []option.RequestOption{
+		option.WithAPIKey(""), option.WithAdminAPIKey(""), option.WithHeaderDel("OpenAI-Organization"), option.WithHeaderDel("OpenAI-Project"),
+	}
 	for line := range strings.SplitSeq(os.Getenv("OPENAI_CUSTOM_HEADERS"), "\n") {
 		if name, _, ok := strings.Cut(line, ":"); ok {
 			name = strings.TrimSpace(name)
@@ -141,17 +145,13 @@ func NewOpenAI(cfg OpenAIConfig) (*OpenAI, error) {
 	if cfg.APIKey == "" {
 		return nil, errors.New("model: openai: an API key is required")
 	}
-	opts := append(withoutEnvironment(), option.WithAPIKey(cfg.APIKey))
-	if cfg.BaseURL != "" {
-		if err := checkBaseURL(cfg.BaseURL); err != nil {
-			return nil, fmt.Errorf("model: openai: %w", err)
-		}
-		opts = append(opts, option.WithBaseURL(cfg.BaseURL))
+	baseURL := cmp.Or(cfg.BaseURL, OpenAIBaseURL)
+	if err := checkBaseURL(baseURL); err != nil {
+		return nil, fmt.Errorf("model: openai: %w", err)
 	}
-	if cfg.HTTPClient != nil {
-		opts = append(opts, option.WithHTTPClient(cfg.HTTPClient))
-	}
-	opts = append(opts, option.WithHeader("User-Agent", userAgent()), option.WithMaxRetries(cfg.Retries),
+	opts := append(withoutEnvironment(), option.WithBaseURL(withoutUserinfo(baseURL)),
+		option.WithHTTPClient(bearerClient(cfg.HTTPClient, baseURL, cfg.APIKey)),
+		option.WithHeader("User-Agent", userAgent()), option.WithMaxRetries(cfg.Retries),
 		option.WithRequestTimeout(cmp.Or(cfg.RequestTimeout, tuning.Get().Model.DefaultStepTimeout)))
 	for k, v := range attribution {
 		opts = append(opts, option.WithHeader(k, v))

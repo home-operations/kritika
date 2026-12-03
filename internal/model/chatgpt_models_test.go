@@ -17,6 +17,9 @@ import (
 )
 
 func TestChatGPTLatestModels(t *testing.T) {
+	// openai-go offers the admin key to a request outside its typed services,
+	// as the catalog's is.
+	t.Setenv("OPENAI_ADMIN_KEY", "admin-env")
 	var reads atomic.Int32
 	var chosen atomic.Value
 	var catalogMu sync.Mutex

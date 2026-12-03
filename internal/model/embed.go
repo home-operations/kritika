@@ -7,9 +7,9 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/openai/openai-go/v3"
-	"github.com/openai/openai-go/v3/option"
-	"github.com/openai/openai-go/v3/packages/param"
+	"github.com/openai/openai-go/v4"
+	"github.com/openai/openai-go/v4/option"
+	"github.com/openai/openai-go/v4/packages/param"
 
 	"github.com/home-operations/kritika/internal/textcut"
 	"github.com/home-operations/kritika/internal/tuning"
@@ -31,7 +31,8 @@ type OpenAIEmbedder struct {
 // and the caller must make sure that the size is right.
 func NewOpenAIEmbedder(baseURL, apiKey, model string, dims int) *OpenAIEmbedder {
 	t := tuning.Get().Model
-	opts := append(withoutEnvironment(), option.WithBaseURL(baseURL), option.WithAPIKey(apiKey), option.WithHeader("User-Agent", userAgent()),
+	opts := append(withoutEnvironment(), option.WithBaseURL(withoutUserinfo(baseURL)),
+		option.WithHTTPClient(bearerClient(nil, baseURL, apiKey)), option.WithHeader("User-Agent", userAgent()),
 		option.WithRequestTimeout(t.EmbedTimeout))
 	for k, v := range attribution {
 		opts = append(opts, option.WithHeader(k, v))
@@ -92,8 +93,12 @@ func (e *OpenAIEmbedder) Embed(ctx context.Context, inputs []string) ([][]float3
 			if index < 0 || index >= int64(len(batch)) || vectors[index] != nil {
 				return nil, tokens, fmt.Errorf("model: embed returned invalid or duplicate index %d", index)
 			}
-			v := make([]float32, len(d.Embedding))
-			for i, f := range d.Embedding {
+			floats := d.Embedding.OfFloatArray
+			if len(floats) == 0 {
+				return nil, tokens, fmt.Errorf("model: %s returned an embedding that is not an array of floats", e.model)
+			}
+			v := make([]float32, len(floats))
+			for i, f := range floats {
 				v[i] = float32(f)
 			}
 			if e.dims > 0 && int64(len(v)) != e.dims {
