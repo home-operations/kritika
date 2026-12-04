@@ -279,10 +279,10 @@ github.com/googleapis/gax-go/v2 v2.26.2 h1:ydkmNXxj7bEmmeK5AihkKnWxyOyBR9TDebvp5
 github.com/googleapis/gax-go/v2 v2.26.2/go.mod h1:sMKqnMesnKH+3wiRJROcttA+cJoZoGbZl1vDQ8XYtGk=
 github.com/gookit/filter v1.2.3 h1:Zo7cBOtsVzAoa/jtf+Ury6zlsbJXqInFdUpbbnB2vMM=
 github.com/gookit/filter v1.2.3/go.mod h1:nFLJcOV8dRgS1iiX23gUQgmHUhpuS40qCvAGgIvA1pM=
-github.com/gookit/goutil v0.8.6 h1:8LfEg9xVDdlQ1yWzk0seLslJCUPt8YnZQo5v0ycGs3E=
-github.com/gookit/goutil v0.8.6/go.mod h1:vJS9HXctYTCLtCsZot5L5xF+O1oR17cDYO9R0HxBmnU=
-github.com/gookit/validate/v2 v2.0.4 h1:9ZxoF2Y2sVMbP41MYNZHPj8ghiozLbA9BPUbCY3caiE=
-github.com/gookit/validate/v2 v2.0.4/go.mod h1:mz6RR1izrUicpU2bl3gTAusWo2BKIir6d0qYU2QrJBQ=
+github.com/gookit/goutil v0.10.0 h1:B4dwxNyPE/dfwqaGSiAbZ0sfgc61GAtxZMx1UPEjwNM=
+github.com/gookit/goutil v0.10.0/go.mod h1:vJS9HXctYTCLtCsZot5L5xF+O1oR17cDYO9R0HxBmnU=
+github.com/gookit/validate/v2 v2.0.5 h1:F4JuevfHTSn9SXRZq/UYuo74dBGUf/kO0ha3bG4cGtw=
+github.com/gookit/validate/v2 v2.0.5/go.mod h1:uJblwlk/V5xsY34HLFyzX98s6L/a5LcG13C0m5ely+Q=
 github.com/grpc-ecosystem/go-grpc-middleware v1.4.0 h1:UH//fgunKIs4JdUbpDl1VZCDaL56wXCB/5+wF6uHfaI=
 github.com/grpc-ecosystem/go-grpc-middleware/v2 v2.3.4 h1:9ZJYjPEJpcleIKcqysXOo14NLQYwu23fzmKRFpIjPjc=
 github.com/grpc-ecosystem/go-grpc-middleware/v2 v2.3.4/go.mod h1:0xydIeg2omQ9DH6zYMP24Kk57793rnLUvP8fwdbFvz8=
