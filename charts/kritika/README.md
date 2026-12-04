@@ -195,7 +195,7 @@ deletes the runner Jobs that they left. A remaining replica works them.
 
 ## Maintainers
 
-| Name | Email | Url |
+| Name | Email | URL |
 | ---- | ------ | --- |
 | home-operations | <contact@home-operations.com> |  |
 
