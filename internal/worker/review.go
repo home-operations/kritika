@@ -474,14 +474,15 @@ type begun struct {
 }
 
 // begin takes a review job up to its admission, or ends it: superseded,
-// replaced, snoozed while every model slot is held, or skipped by the
-// merge-base .kritika.yaml or as an unchanged bot rebase. begin reads the
-// slots of the admin's model before any forge call. So a job snoozed through
-// a busy spell costs the forge nothing each time it wakes. A repository, or a
-// model route, that chooses another model then waits for that model's slots
-// too. Where the admin writes model routes, begin reads the slots of only the
-// model that they pick, once they are judged. It reports whether it ended the
-// job, with the error of that or of getting this far.
+// replaced, snoozed while every model slot is held or the forge's merge base
+// lags a push, or skipped by the merge-base .kritika.yaml or as an unchanged
+// bot rebase. begin reads the slots of the admin's model before any forge
+// call. So a job snoozed through a busy spell of the model costs the forge
+// nothing each time it wakes. A repository, or a model route, that chooses
+// another model then waits for that model's slots too. Where the admin
+// writes model routes, begin reads the slots of only the model that they
+// pick, once they are judged. It reports whether it ended the job, with the
+// error of that or of getting this far.
 func (w *Review) begin(
 	ctx context.Context, job *river.Job[jobs.ReviewArgs], file *configfile.File, account *configfile.Account,
 	logger *slog.Logger, started time.Time,
@@ -536,6 +537,8 @@ func (w *Review) begin(
 		// anything of the review.
 		logger.Info("reviewing on request", "reason", pr.closed)
 		client = statusless{client}
+	} else if done, err := awaitMergeBase(ctx, client, pr, job.CreatedAt, logger); done {
+		return begun{}, true, err
 	}
 	owner, repo := pr.ownerRepo()
 	e.client, e.owner, e.repo = client, owner, repo

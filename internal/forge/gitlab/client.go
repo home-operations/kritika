@@ -204,6 +204,12 @@ func (c *Client) MergeBase(ctx context.Context, owner, repo string, number int, 
 	return v.BaseCommitSHA, nil
 }
 
+// MergeBaseSettled implements forge.Client. A diff version records the merge
+// base of its own head.
+func (c *Client) MergeBaseSettled(context.Context, string, string, int, string) (bool, error) {
+	return true, nil
+}
+
 // PullRequestDiff implements forge.Client from the diff version of head,
 // which must be from base: the version is the diff as GitLab computed it
 // at that push. A version GitLab cut short is an error.

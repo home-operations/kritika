@@ -67,6 +67,12 @@ func (c *Client) MergeBase(ctx context.Context, owner, repo string, _ int, base,
 	return sha, nil
 }
 
+// MergeBaseSettled implements forge.Client. The compare API computes the
+// merge base when it is asked.
+func (c *Client) MergeBaseSettled(context.Context, string, string, int, string) (bool, error) {
+	return true, nil
+}
+
 // PullRequestDiff implements forge.Client from the compare of base and
 // head, both commits, so the diff is of exactly those two.
 func (c *Client) PullRequestDiff(ctx context.Context, owner, repo string, _ int, base, head string) (string, error) {

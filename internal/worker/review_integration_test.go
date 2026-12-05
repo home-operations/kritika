@@ -90,10 +90,12 @@ apps:
 type localForge struct {
 	dir string
 
-	mu     sync.Mutex
-	base   string
-	tip    string
-	tipErr error
+	mu   sync.Mutex
+	base string
+	// lagging says that the merge base is still the one from before a push.
+	lagging bool
+	tip     string
+	tipErr  error
 	// tokenErr fails GitToken.
 	tokenErr error
 	// beforeFileAt, if set, runs before FileAt reads path at ref.
@@ -165,6 +167,18 @@ func (l *localForge) MergeBase(context.Context, string, string, int, string, str
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	return l.base, nil
+}
+
+func (l *localForge) setLagging(lagging bool) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.lagging = lagging
+}
+
+func (l *localForge) MergeBaseSettled(context.Context, string, string, int, string) (bool, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return !l.lagging, nil
 }
 
 // PullRequestDiff is the diff the runner makes of the same commits.

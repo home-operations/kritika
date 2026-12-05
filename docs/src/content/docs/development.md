@@ -125,6 +125,11 @@ lists every repository that the bot can reach, and only those:
   collaboration.
 - An archived repository.
 
+It also updates two pull requests, one by a rebase onto the base branch and
+one by a merge of it. Both forges work out the new merge base some time
+after such a push. The suite makes sure that the client calls a merge base
+settled only once it is the pushed head's.
+
 The bot calls with an access token that has the scopes the
 [Gitea setup](/forges/#gitea) gives it. On Forgejo the same token stands in
 for the authorized integration, since Forgejo fetches an integration's
