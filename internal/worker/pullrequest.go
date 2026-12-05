@@ -1,11 +1,13 @@
 package worker
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
 	"log/slog"
 	"strings"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/riverqueue/river"
@@ -13,7 +15,9 @@ import (
 	"github.com/home-operations/kritika/internal/configfile"
 	"github.com/home-operations/kritika/internal/forge"
 	"github.com/home-operations/kritika/internal/jobs"
+	"github.com/home-operations/kritika/internal/review"
 	"github.com/home-operations/kritika/internal/store"
+	"github.com/home-operations/kritika/internal/tuning"
 )
 
 // pullRequest is what the worker reads back before starting.
@@ -129,6 +133,85 @@ func (b *Base) refreshPullRequest(
 		logger.Info("pull request closed since its job was queued", "merged", row.Merged)
 	}
 	return closed, nil
+}
+
+// shownBase is base, the merge base of pr with its base branch, or what
+// stands in for it. A merge commit or a fast-forward puts the head in the
+// base branch, where the merge base is the head itself and shows no change.
+// The one that the pull request's last completed review used still shows the
+// change, and is "" when there is none.
+func shownBase(ctx context.Context, st *store.Store, accountID string, pr *pullRequest, base string) (string, error) {
+	if base != pr.headSHA {
+		return base, nil
+	}
+	err := st.WithAccount(ctx, accountID, func(tx pgx.Tx) error {
+		var err error
+		base, err = store.LastReviewMergeBase(ctx, tx, pr.id, pr.headSHA)
+		return err
+	})
+	if err != nil {
+		return "", fmt.Errorf("worker: read the last review's merge base: %w", err)
+	}
+	return base, nil
+}
+
+// settledBase is reviewBase for a review queued at queued, which first waits
+// for the forge's merge base to be the pushed head's (see awaitMergeBase).
+// The merge base that it waited for is the one that the review then uses. It
+// reports whether the job ends here. A closed pull request takes no push, so
+// its review does not wait.
+func settledBase(
+	ctx context.Context, st *store.Store, client forge.Client, accountID string, pr *pullRequest, queued time.Time, logger *slog.Logger,
+) (string, bool, error) {
+	owner, repo := pr.ownerRepo()
+	base, err := client.MergeBase(ctx, owner, repo, pr.number, pr.baseRef, pr.headSHA)
+	if err != nil {
+		return "", true, err
+	}
+	if pr.closed == "" {
+		if done, err := awaitMergeBase(ctx, client, pr, base, queued, logger); done {
+			return "", true, err
+		}
+	}
+	base, err = shownBase(ctx, st, accountID, pr, base)
+	return base, err != nil, err
+}
+
+// awaitMergeBase snoozes a review of pr, queued at queued, while base, the
+// forge's merge base for it, is still the one from before a push: a review
+// against that one takes the base branch's newer commits for the pull
+// request's own change. It reports whether the job ends here.
+//
+// The wait ends MergeBaseWait after queued. A merge base that the pull
+// request's commits still contradict then fails the attempt, so that the
+// review is tried again later and never runs against it. A forge that could
+// not say is taken at its word: the question is asked on top of the review's
+// own forge calls, and must not hold back a review that they would let run.
+// A forge that stalls on the question is one that could not say.
+func awaitMergeBase(
+	ctx context.Context, client forge.Client, pr *pullRequest, base string, queued time.Time, logger *slog.Logger,
+) (bool, error) {
+	t := tuning.Get().Worker
+	owner, repo := pr.ownerRepo()
+	qctx, cancel := context.WithTimeout(ctx, t.MergeBaseWait)
+	settled, err := client.MergeBaseSettled(qctx, owner, repo, pr.number, base, pr.headSHA)
+	cancel()
+	if ctx.Err() != nil {
+		return true, cmp.Or(err, ctx.Err())
+	}
+	if err == nil && settled {
+		return false, nil
+	}
+	if left := t.MergeBaseWait - time.Since(queued); left > 0 {
+		logger.Info("review snoozed: the forge's merge base is not yet known to be the pushed head's", "error", err)
+		return true, river.JobSnooze(min(t.MergeBaseSnooze, left))
+	}
+	if err != nil {
+		logger.Warn("the forge could not say whether its merge base is the pushed head's; the review goes on against it", "error", err)
+		return false, nil
+	}
+	return true, fmt.Errorf("worker: %s#%d still has the merge base from before the push of %s, %s after its review was queued",
+		pr.repository, pr.number, review.ShortSHA(pr.headSHA), time.Since(queued).Round(time.Second))
 }
 
 // skipClosed ends e's review, of a pull request merged or closed since the

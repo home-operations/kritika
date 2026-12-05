@@ -565,6 +565,7 @@ func TestAgenticReviewEndToEnd(t *testing.T) {
 	t.Run("the gateway serves a run token's steps within its budget", func(t *testing.T) { checkGatewayEndpoint(t, h) })
 	t.Run("the gateway serves similar code into the agent's prompt", func(t *testing.T) { checkGatewaySimilar(t, h) })
 	t.Run("an agentic review snoozes while every model slot is held", func(t *testing.T) { checkAgentSnoozes(t, h) })
+	t.Run("a review snoozes while the forge's merge base lags a push", func(t *testing.T) { checkMergeBaseAwaited(t, h) })
 	t.Run("the agent runs curl and the comment lists what it fetched", func(t *testing.T) { checkAgentRunsCommands(t, h) })
 	t.Run("a path the file's exclusion names is skipped even when asked for", func(t *testing.T) { checkFilePathsExcluded(t, h) })
 	t.Run("the agent is offered the merge base's skills and reads one", func(t *testing.T) { checkAgentReadsSkill(t, h) })
@@ -584,7 +585,7 @@ func TestAgenticReviewEndToEnd(t *testing.T) {
 		}
 		// One review per check that ran an agent. The runner-only skips ran
 		// none, and the pr.lines check's asked-for review ran one.
-		if own, foreign := count(h.account.ID()), count(h.other.ID()); own != 22 || foreign != 0 {
+		if own, foreign := count(h.account.ID()), count(h.other.ID()); own != 23 || foreign != 0 {
 			t.Fatalf("acme sees %d agent runs, globex sees %d", own, foreign)
 		}
 	})
@@ -1334,6 +1335,36 @@ func checkAgentSnoozes(t *testing.T, h *agenticHarness) {
 	hold(nil)
 	if _, status, errText := h.waitReview(t, next); status != "completed" {
 		t.Fatalf("status = %s (%s), want completed once the slot was free", status, errText)
+	}
+}
+
+// checkMergeBaseAwaited dispatches a head whose merge base the forge has not
+// worked out yet: the review is snoozed without a review row until the forge
+// catches up, and then runs to completion.
+func checkMergeBaseAwaited(t *testing.T, h *agenticHarness) {
+	tuning.Override(t, func(v *tuning.Values) { v.Worker.MergeBaseSnooze = time.Second })
+	h.sm.reset(scriptSubmit)
+	next := h.commit(t, "main.go", "package main\n\nfunc b() {}\n\nfunc lagging() {}\n")
+	h.lf.setLagging(true)
+	t.Cleanup(func() { h.lf.setLagging(false) })
+	h.dispatch(t, next)
+	waitFor(t, 30*time.Second, "the review to snooze", func() bool {
+		var n int
+		if err := h.st.App().QueryRow(h.ctx, `SELECT coalesce(max((metadata->>'snoozes')::int), 0) FROM river_job
+			WHERE kind = 'review' AND args->>'head_sha' = $1`, next).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n >= 1
+	})
+	var reviews int
+	if err := h.st.WithAccount(h.ctx, h.account.ID(), func(tx pgx.Tx) error {
+		return tx.QueryRow(h.ctx, `SELECT count(*) FROM reviews WHERE head_sha = $1`, next).Scan(&reviews)
+	}); err != nil || reviews != 0 {
+		t.Fatalf("a review awaiting its merge base recorded %d reviews, %v", reviews, err)
+	}
+	h.lf.setLagging(false)
+	if _, status, errText := h.waitReview(t, next); status != "completed" {
+		t.Fatalf("status = %s (%s), want completed once the merge base settled", status, errText)
 	}
 }
 

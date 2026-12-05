@@ -24,9 +24,15 @@ import (
 // (user:password) signs in as to build the fixtures. mise run test-forges
 // starts them.
 func TestRepositoriesIntegration(t *testing.T) {
+	eachForge(t, testRepositories)
+}
+
+// eachForge runs test against every instance of KRITIKA_TEST_FORGES, as its
+// site admin.
+func eachForge(t *testing.T, test func(*testing.T, *forgeAdmin)) {
 	forges := os.Getenv("KRITIKA_TEST_FORGES")
 	if forges == "" {
-		t.Skip("KRITIKA_TEST_FORGES is required for forge listing integration tests")
+		t.Skip("KRITIKA_TEST_FORGES is required for forge integration tests")
 	}
 	user, password, ok := strings.Cut(os.Getenv("KRITIKA_TEST_FORGE_ADMIN"), ":")
 	if !ok {
@@ -38,7 +44,7 @@ func TestRepositoriesIntegration(t *testing.T) {
 			t.Fatalf("KRITIKA_TEST_FORGES entry %q is not name=URL", pair)
 		}
 		t.Run(name, func(t *testing.T) {
-			testRepositories(t, &forgeAdmin{
+			test(t, &forgeAdmin{
 				t: t, base: strings.TrimSuffix(base, "/"), user: user, password: password, forgejo: strings.HasPrefix(name, "forgejo"),
 			})
 		})

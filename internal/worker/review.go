@@ -258,25 +258,14 @@ func (w *Review) Work(ctx context.Context, job *river.Job[jobs.ReviewArgs]) (err
 }
 
 // reviewBase is the commit that a review of pr diffs its head against: the
-// merge base with its base branch. A merge commit or a fast-forward puts the
-// head in the base branch, where the merge base is the head itself and shows
-// no change. The one that the pull request's last completed review used still
-// shows the change, and is "" when there is none.
+// merge base with its base branch, or what stands in for it (see shownBase).
 func reviewBase(ctx context.Context, st *store.Store, client forge.Client, accountID string, pr *pullRequest) (string, error) {
 	owner, repo := pr.ownerRepo()
 	base, err := client.MergeBase(ctx, owner, repo, pr.number, pr.baseRef, pr.headSHA)
-	if err != nil || base != pr.headSHA {
-		return base, err
-	}
-	err = st.WithAccount(ctx, accountID, func(tx pgx.Tx) error {
-		var err error
-		base, err = store.LastReviewMergeBase(ctx, tx, pr.id, pr.headSHA)
-		return err
-	})
 	if err != nil {
-		return "", fmt.Errorf("worker: read the last review's merge base: %w", err)
+		return "", err
 	}
-	return base, nil
+	return shownBase(ctx, st, accountID, pr, base)
 }
 
 // nothingToReview is why pr, whose head is in its base branch with no
@@ -474,14 +463,15 @@ type begun struct {
 }
 
 // begin takes a review job up to its admission, or ends it: superseded,
-// replaced, snoozed while every model slot is held, or skipped by the
-// merge-base .kritika.yaml or as an unchanged bot rebase. begin reads the
-// slots of the admin's model before any forge call. So a job snoozed through
-// a busy spell costs the forge nothing each time it wakes. A repository, or a
-// model route, that chooses another model then waits for that model's slots
-// too. Where the admin writes model routes, begin reads the slots of only the
-// model that they pick, once they are judged. It reports whether it ended the
-// job, with the error of that or of getting this far.
+// replaced, snoozed while every model slot is held or the forge's merge base
+// lags a push, or skipped by the merge-base .kritika.yaml or as an unchanged
+// bot rebase. begin reads the slots of the admin's model before any forge
+// call. So a job snoozed through a busy spell of the model costs the forge
+// nothing each time it wakes. A repository, or a model route, that chooses
+// another model then waits for that model's slots too. Where the admin
+// writes model routes, begin reads the slots of only the model that they
+// pick, once they are judged. It reports whether it ended the job, with the
+// error of that or of getting this far.
 func (w *Review) begin(
 	ctx context.Context, job *river.Job[jobs.ReviewArgs], file *configfile.File, account *configfile.Account,
 	logger *slog.Logger, started time.Time,
@@ -539,7 +529,8 @@ func (w *Review) begin(
 	}
 	owner, repo := pr.ownerRepo()
 	e.client, e.owner, e.repo = client, owner, repo
-	if e.mergeBase, err = reviewBase(ctx, w.Store, client, args.AccountID, pr); err != nil {
+	var done bool
+	if e.mergeBase, done, err = settledBase(ctx, w.Store, client, args.AccountID, pr, job.CreatedAt, logger); done {
 		return begun{}, true, err
 	}
 	if e.mergeBase == "" {

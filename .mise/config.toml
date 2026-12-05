@@ -145,7 +145,7 @@ description = "Run gateway cache compatibility tests against KRITIKA_TEST_S3_END
 run = "go test -race -tags integration -run '^TestS3Integration$' -count=1 -v ./internal/egress/"
 
 [tasks.test-forges]
-description = "Check the Gitea and Forgejo clients list every repository a bot reaches, against throwaway Gitea, Forgejo and page-capped Gitea containers"
+description = "Check the Gitea and Forgejo clients list every repository a bot reaches and wait out a merge base that lags a push, against throwaway Gitea, Forgejo and page-capped Gitea containers"
 run = """
 set -e
 cids=""
@@ -168,7 +168,7 @@ start forgejo codeberg.org/forgejo/forgejo:17.0.0 forgejo
 # A page cap under the client's page size of 50.
 start gitea-capped docker.io/gitea/gitea:28.2.0 gitea -e GITEA__api__MAX_RESPONSE_ITEMS=20 -e GITEA__api__DEFAULT_PAGING_NUM=10
 export KRITIKA_TEST_FORGES="$forges" KRITIKA_TEST_FORGE_ADMIN="$admin"
-go test -race -tags integration -run '^TestRepositoriesIntegration$' -count=1 -v ./internal/forge/forgejo/ "$@"
+go test -race -tags integration -run '^(TestRepositoriesIntegration|TestMergeBaseSettledIntegration)$' -count=1 -v ./internal/forge/forgejo/ "$@"
 """
 
 [tasks.smoke]
