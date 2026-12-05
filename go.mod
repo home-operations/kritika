@@ -42,7 +42,7 @@ require (
 	github.com/ulikunitz/xz v0.5.18
 	gitlab.com/gitlab-org/api/client-go/v3 v3.61.1
 	go.yaml.in/yaml/v4 v4.0.0
-	golang.org/x/crypto v0.59.0
+	golang.org/x/crypto v0.60.0
 	golang.org/x/net v0.63.0
 	golang.org/x/oauth2 v0.38.0
 	golang.org/x/sync v0.25.0
