@@ -7,12 +7,15 @@ import (
 	"fmt"
 	"testing"
 	"time"
+
+	"github.com/home-operations/kritika/internal/tuning"
 )
 
 // TestMergeBaseSettledIntegration pushes to pull requests on real Gitea and
 // Forgejo instances, which work the merge base out some time after: a rebase
 // onto the base branch, and a merge of it. It makes sure that a merge base
-// called settled is the pushed head's, and that every one settles.
+// called settled is the pushed head's, and that every one settles, both by
+// the pull request's commits and by counts of them.
 func TestMergeBaseSettledIntegration(t *testing.T) {
 	eachForge(t, func(t *testing.T, admin *forgeAdmin) {
 		sfx := fmt.Sprintf("%x", time.Now().UnixNano())[8:]
@@ -32,27 +35,41 @@ func TestMergeBaseSettledIntegration(t *testing.T) {
 			}
 			admin.call(bot, fixturePassword, "POST", repo+"/contents/"+path, body, nil)
 		}
-		// Two pull requests from the base branch as it was, which then
-		// gains a commit that neither has. Each has more commits than the
-		// page-capped instance gives in a page, so the commit whose parent
-		// is the merge base is on a later page than the head.
-		for i, style := range []string{"rebase", "merge"} {
-			write(style+".txt", style, "main")
-			for n := range 21 {
-				write(fmt.Sprintf("%s-%02d.txt", style, n), style, "")
-			}
-			admin.call(bot, fixturePassword, "POST", repo+"/pulls", map[string]any{"title": style, "head": style, "base": "main"}, nil)
-			if i == 1 {
-				write("drift.txt", "main", "")
-			}
+		// Pull requests from the base branch as it was, which then gains a
+		// commit that none has. Each has more commits than the page-capped
+		// instance gives in a page, so the commit whose parent is the merge
+		// base is on a later page than the head. The counted ones have
+		// more commits than the bound that they are then judged under.
+		type pull struct {
+			style   string
+			counted bool
 		}
+		pulls := []pull{{style: "rebase"}, {style: "merge"}, {style: "rebase", counted: true}, {style: "merge", counted: true}}
+		branch := func(p pull) string {
+			if p.counted {
+				return p.style + "-counted"
+			}
+			return p.style
+		}
+		for _, p := range pulls {
+			name := branch(p)
+			write(name+".txt", name, "main")
+			for n := range 21 {
+				write(fmt.Sprintf("%s-%02d.txt", name, n), name, "")
+			}
+			admin.call(bot, fixturePassword, "POST", repo+"/pulls", map[string]any{"title": name, "head": name, "base": "main"}, nil)
+		}
+		write("drift.txt", "main", "")
 		tip, _, err := c.BranchTip(t.Context(), bot, "widgets", "main")
 		if err != nil {
 			t.Fatal(err)
 		}
-		for i, style := range []string{"rebase", "merge"} {
-			t.Run(style, func(t *testing.T) {
-				number := i + 1
+		for i, p := range pulls {
+			t.Run(branch(p), func(t *testing.T) {
+				number, style := i+1, p.style
+				if p.counted {
+					tuning.Override(t, func(v *tuning.Values) { v.Forgejo.MergeBaseCommits = 10 })
+				}
 				before, err := c.PullRequest(t.Context(), bot, "widgets", number)
 				if err != nil {
 					t.Fatal(err)
@@ -81,8 +98,8 @@ func TestMergeBaseSettledIntegration(t *testing.T) {
 					if err != nil {
 						t.Fatal(err)
 					}
-					// The client refuses a merge base that the pull request
-					// reports no more: the forge caught up between the two.
+					// The client refuses a head that the pull request moved
+					// on from.
 					settled, refused := c.MergeBaseSettled(t.Context(), bot, "widgets", number, base, pr.HeadSHA)
 					after, err := c.MergeBase(t.Context(), bot, "widgets", number, "main", pr.HeadSHA)
 					if err != nil {

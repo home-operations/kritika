@@ -188,7 +188,8 @@ type Client interface {
 	// request's merge base out in the background after a push, and answer
 	// with the one from before the push until then. GitHub and GitLab
 	// compute it for the head they are asked about, so it is always settled
-	// there.
+	// there. false with no error says that base is not the head's merge
+	// base, and an error that the forge could not tell.
 	MergeBaseSettled(ctx context.Context, owner, repo string, number int, base, head string) (bool, error)
 	// PullRequestDiff is pull request number's unified diff, from base,
 	// its merge-base, to head. Forgejo diffs the pull request as it stands,

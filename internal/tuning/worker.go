@@ -189,9 +189,12 @@ type Worker struct {
 	// MergeBaseWait is how long after a review was queued it still waits
 	// for Forgejo or Gitea to work out the pushed head's merge base, which
 	// they do on a queue that a busy instance takes a while to get through.
-	// After that, the review goes on against the merge base that the forge
-	// reports, so that a forge that never catches up, or cannot say whether
-	// it has, holds no review back for good.
+	// After that, a review whose merge base the pull request's commits
+	// contradict fails its attempt, and is tried again later: it would take
+	// the base branch's commits for the pull request's own. One that the
+	// forge could not answer for goes on against the merge base that the
+	// forge reports, so that a forge that cannot answer holds no review
+	// back. One look at the forge is also given this long to answer.
 	MergeBaseWait time.Duration `env:"KRITIKA_TUNING_WORKER_MERGE_BASE_WAIT" envDefault:"2m" yaml:"mergeBaseWait,omitempty"`
 	// MergeBaseSnooze is how long such a review waits to look again,
 	// without spending an attempt, or what is left of mergeBaseWait when

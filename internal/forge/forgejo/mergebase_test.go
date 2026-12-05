@@ -3,7 +3,9 @@ package forgejo
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -21,8 +23,8 @@ func listed(sha string, parents ...string) map[string]any {
 }
 
 // chain is n commits in a line, the newest first: head, then c1 up to the
-// last, whose parent is base.
-func chain(n int, base string) []map[string]any {
+// last, whose parent is b1.
+func chain(n int) []map[string]any {
 	name := func(i int) string {
 		if i == 0 {
 			return "h"
@@ -33,22 +35,23 @@ func chain(n int, base string) []map[string]any {
 	for i := range n - 1 {
 		out = append(out, listed(name(i), name(i+1)))
 	}
-	return append(out, listed(name(n-1), base))
+	return append(out, listed(name(n-1), "b1"))
 }
 
-// mergeBaseFake serves pull request 7 at head "h" with mergeBase, its
-// commits in pages, and the commits of one history outside another by "sha
-// not".
+// mergeBaseFake serves pull request 7 at head "h" with mergeBase, onto a
+// base branch at "tip", its commits in pages, and the commits of one history
+// outside another by "sha not". It counts every listing in X-Total-Count.
 func mergeBaseFake(t *testing.T, mergeBase string, commits []map[string]any, outside map[string][]map[string]any) *fakeForge {
 	t.Helper()
 	f := newFake(t)
 	f.json("GET", repoAPI+"/pulls/7", 200, map[string]any{
-		"number": 7, "merge_base": mergeBase, "head": map[string]any{"sha": "h"}, "user": map[string]any{"login": "x"},
+		"number": 7, "merge_base": mergeBase, "user": map[string]any{"login": "x"},
+		"head": map[string]any{"sha": "h"}, "base": map[string]any{"sha": "tip"},
 	})
 	f.mux.HandleFunc("GET "+repoAPI+"/pulls/7/commits", func(w http.ResponseWriter, r *http.Request) {
 		page, _ := strconv.Atoi(r.URL.Query().Get("page"))
 		limit, _ := strconv.Atoi(r.URL.Query().Get("limit"))
-		from := min((page-1)*limit, len(commits))
+		from := min((max(page, 1)-1)*limit, len(commits))
 		w.Header().Set("X-Total-Count", strconv.Itoa(len(commits)))
 		_ = json.NewEncoder(w).Encode(append([]map[string]any{}, commits[from:min(from+limit, len(commits))]...))
 	})
@@ -62,7 +65,8 @@ func mergeBaseFake(t *testing.T, mergeBase string, commits []map[string]any, out
 		if q.Get("limit") != "1" {
 			t.Errorf("history question %q asks for limit %q, want one commit", key, q.Get("limit"))
 		}
-		_ = json.NewEncoder(w).Encode(append([]map[string]any{}, beyond...))
+		w.Header().Set("X-Total-Count", strconv.Itoa(len(beyond)))
+		_ = json.NewEncoder(w).Encode(append([]map[string]any{}, beyond[:min(1, len(beyond))]...))
 	})
 	return f
 }
@@ -99,8 +103,8 @@ func TestMergeBaseSettled(t *testing.T) {
 			name: "the merge base from before a merge of the base branch has the merged commit outside its history", mergeBase: "b0",
 			commits: merged, outside: map[string][]map[string]any{"b1 not b0": {listed("b1", "b0")}},
 		},
-		{name: "the merge base is the parent of a commit on the last page", mergeBase: "b1", commits: chain(long, "b1"), want: true},
-		{name: "the merge base from before a rebase is no parent on any page", mergeBase: "b0", commits: chain(long, "b1")},
+		{name: "the merge base is the parent of a commit on the last page", mergeBase: "b1", commits: chain(long), want: true},
+		{name: "the merge base from before a rebase is no parent on any page", mergeBase: "b0", commits: chain(long)},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -114,28 +118,62 @@ func TestMergeBaseSettled(t *testing.T) {
 }
 
 // TestMergeBaseSettledBoundsTheListing: a pull request with more commits
-// than mergeBaseCommits is taken at the forge's word, and no page past the
+// than mergeBaseCommits is judged by counts of them, and no page past the
 // bound is asked for.
 func TestMergeBaseSettledBoundsTheListing(t *testing.T) {
 	size := tuning.Get().Forgejo.PageSize
 	tuning.Override(t, func(v *tuning.Values) { v.Forgejo.MergeBaseCommits = size })
+	// The pull request was rebased from b0 onto b1, and the base branch
+	// went on to tip since.
+	large := chain(3*size + 1)
+	inBoth := map[string][]map[string]any{"b1 not h": nil, "b1 not tip": nil}
+	with := func(outside map[string][]map[string]any, more map[string][]map[string]any) map[string][]map[string]any {
+		out := maps.Clone(outside)
+		maps.Copy(out, more)
+		return out
+	}
 	tests := []struct {
-		name    string
-		commits int
-		pages   int
-		want    bool
+		name      string
+		mergeBase string
+		commits   []map[string]any
+		outside   map[string][]map[string]any
+		pages     int
+		want      bool
 	}{
-		{name: "a pull request at the bound is judged by its commits", commits: size, pages: 1},
-		{name: "a pull request past the bound is taken at the forge's word", commits: 3*size + 1, pages: 2, want: true},
+		{name: "a pull request at the bound is judged by its commits", mergeBase: "b0", commits: chain(size), pages: 1},
+		{
+			name: "a large pull request has as many commits past its merge base as it lists", mergeBase: "b1", commits: large,
+			outside: with(inBoth, map[string][]map[string]any{"h not b1": large}), pages: 3, want: true,
+		},
+		{
+			// b1 is one more commit of the head that is outside b0.
+			name: "a large pull request has more commits past the merge base from before a rebase", mergeBase: "b0", commits: large,
+			outside: map[string][]map[string]any{"h not b0": append(slices.Clone(large), listed("b1", "b0"))}, pages: 3,
+		},
+		{
+			name: "a large pull request still lists the commits of the head before the push", mergeBase: "b1",
+			commits: append([]map[string]any{listed("old", "h")}, large...), pages: 3,
+		},
+		{
+			// x has as many of the head's commits past it as b1 has, and
+			// is no commit of the head.
+			name: "a merge base outside a large pull request's head is not its own", mergeBase: "x", commits: large,
+			outside: map[string][]map[string]any{"h not x": large, "x not h": {listed("x", "b0")}}, pages: 3,
+		},
+		{
+			name: "a merge base outside the base branch is not a large pull request's own", mergeBase: "b1", commits: large,
+			outside: map[string][]map[string]any{"h not b1": large, "b1 not h": nil, "b1 not tip": {listed("b1", "b0")}}, pages: 3,
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			// b0 is the merge base from before a rebase onto b1.
-			f := mergeBaseFake(t, "b0", chain(tt.commits, "b1"), nil)
-			got, err := f.client(t).MergeBaseSettled(t.Context(), "acme", "widgets", 7, "b0", "h")
+			f := mergeBaseFake(t, tt.mergeBase, tt.commits, tt.outside)
+			got, err := f.client(t).MergeBaseSettled(t.Context(), "acme", "widgets", 7, tt.mergeBase, "h")
 			if err != nil || got != tt.want {
 				t.Fatalf("MergeBaseSettled = %v, %v, want %v", got, err, tt.want)
 			}
+			// Two pages find the pull request to be past the bound, and
+			// one page of a single commit counts it.
 			if pages := f.called("GET " + repoAPI + "/pulls/7/commits"); pages != tt.pages {
 				t.Errorf("read %d pages of commits, want %d", pages, tt.pages)
 			}
@@ -151,11 +189,14 @@ func TestMergeBaseSettledErrors(t *testing.T) {
 			t.Fatalf("MergeBaseSettled of an earlier head = %v, want a refusal", err)
 		}
 	})
-	t.Run("a merge base that the pull request no longer reports is refused", func(t *testing.T) {
-		c := mergeBaseFake(t, "b1", []map[string]any{listed("h", "b1")}, nil).client(t)
-		_, err := c.MergeBaseSettled(t.Context(), "acme", "widgets", 7, "b0", "h")
-		if err == nil || !strings.Contains(err.Error(), "moved") {
-			t.Fatalf("MergeBaseSettled of an earlier merge base = %v, want a refusal", err)
+	t.Run("a merge base that the pull request no longer reports is not settled", func(t *testing.T) {
+		f := mergeBaseFake(t, "b1", []map[string]any{listed("h", "b1")}, nil)
+		settled, err := f.client(t).MergeBaseSettled(t.Context(), "acme", "widgets", 7, "b0", "h")
+		if err != nil || settled {
+			t.Fatalf("MergeBaseSettled of an earlier merge base = %v, %v, want false", settled, err)
+		}
+		if pages := f.called("GET " + repoAPI + "/pulls/7/commits"); pages != 0 {
+			t.Errorf("read %d pages of commits for a merge base that the forge replaced, want none", pages)
 		}
 	})
 	t.Run("a listing that fails is an error, not a settled merge base", func(t *testing.T) {
@@ -181,6 +222,29 @@ func TestMergeBaseSettledErrors(t *testing.T) {
 			_ = json.NewEncoder(w).Encode(page)
 		})
 		f.json("GET", repoAPI+"/commits", 500, map[string]any{"message": "boom"})
+		if settled, err := f.client(t).MergeBaseSettled(t.Context(), "acme", "widgets", 7, "b1", "h"); err == nil || settled {
+			t.Fatalf("MergeBaseSettled = %v, %v, want an error", settled, err)
+		}
+	})
+	t.Run("a large pull request whose forge gives no count is an error", func(t *testing.T) {
+		tuning.Override(t, func(v *tuning.Values) { v.Forgejo.MergeBaseCommits = 1 })
+		f := newFake(t)
+		f.json("GET", repoAPI+"/pulls/7", 200, map[string]any{
+			"number": 7, "merge_base": "b1", "user": map[string]any{"login": "x"},
+			"head": map[string]any{"sha": "h"}, "base": map[string]any{"sha": "tip"},
+		})
+		f.json("GET", repoAPI+"/pulls/7/commits", 200, []map[string]any{listed("h", "c1"), listed("c1", "b1")})
+		if settled, err := f.client(t).MergeBaseSettled(t.Context(), "acme", "widgets", 7, "b1", "h"); err == nil || settled {
+			t.Fatalf("MergeBaseSettled = %v, %v, want an error", settled, err)
+		}
+	})
+	t.Run("a large pull request that reports no base branch commit is an error", func(t *testing.T) {
+		tuning.Override(t, func(v *tuning.Values) { v.Forgejo.MergeBaseCommits = 1 })
+		f := newFake(t)
+		f.json("GET", repoAPI+"/pulls/7", 200, map[string]any{
+			"number": 7, "merge_base": "b1", "head": map[string]any{"sha": "h"}, "user": map[string]any{"login": "x"},
+		})
+		f.json("GET", repoAPI+"/pulls/7/commits", 200, []map[string]any{listed("h", "c1"), listed("c1", "b1")})
 		if settled, err := f.client(t).MergeBaseSettled(t.Context(), "acme", "widgets", 7, "b1", "h"); err == nil || settled {
 			t.Fatalf("MergeBaseSettled = %v, %v, want an error", settled, err)
 		}
