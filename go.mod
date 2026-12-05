@@ -29,7 +29,7 @@ require (
 	github.com/minio/minio-go/v7 v7.4.1
 	github.com/modelcontextprotocol/go-sdk v1.9.0
 	github.com/odvcencio/gotreesitter v0.59.0
-	github.com/openai/openai-go/v4 v4.2.0
+	github.com/openai/openai-go/v4 v4.3.0
 	github.com/opencontainers/image-spec v1.1.1
 	github.com/prometheus/client_golang v1.25.0
 	github.com/prometheus/client_model v0.6.3
