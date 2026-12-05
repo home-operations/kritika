@@ -175,7 +175,7 @@ func (l *localForge) setLagging(lagging bool) {
 	l.lagging = lagging
 }
 
-func (l *localForge) MergeBaseSettled(context.Context, string, string, int, string) (bool, error) {
+func (l *localForge) MergeBaseSettled(context.Context, string, string, int, string, string) (bool, error) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	return !l.lagging, nil

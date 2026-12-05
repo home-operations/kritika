@@ -425,7 +425,8 @@ review that used that one would take the base branch's newer commits for
 the pull request's own change. So a review of a pushed head waits until the
 reported merge base is that head's, for up to
 `tuning.worker.mergeBaseWait` after it was queued. After that, it goes on
-against the merge base that the forge reports.
+against the merge base that the forge reports. A pull request with more
+commits than `tuning.forgejo.mergeBaseCommits` does not wait.
 
 A bot account on Forgejo is not marked as a bot. A pull request opened by
 one, such as a Renovate user, is treated as a person's unless the

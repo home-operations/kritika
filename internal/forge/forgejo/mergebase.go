@@ -6,6 +6,8 @@ import (
 	"net/http"
 	"net/url"
 	"slices"
+
+	"github.com/home-operations/kritika/internal/tuning"
 )
 
 // leftOut turns off a part of a listed commit that costs the forge time to
@@ -25,19 +27,29 @@ const leftOut = "false"
 // that they are listed from follows the pushed branch a moment later. Until
 // it does, head is not among them, or is one that another of them builds on,
 // as after a push that took the branch back to an earlier commit.
-func (c *Client) MergeBaseSettled(ctx context.Context, owner, repo string, number int, head string) (bool, error) {
-	pr, err := c.pullAt(ctx, owner, repo, number, "", head)
-	if err != nil {
+//
+// base is the merge base that the pull request must still report. A pull
+// request with more commits than MergeBaseCommits is taken at the forge's
+// word.
+func (c *Client) MergeBaseSettled(ctx context.Context, owner, repo string, number int, base, head string) (bool, error) {
+	if _, err := c.pullAt(ctx, owner, repo, number, base, head); err != nil {
 		return false, fmt.Errorf("forgejo: merge base of %s/%s#%d: %w", owner, repo, number, err)
 	}
-	commits, err := c.list[listedCommit](ctx, fmt.Sprintf("%s/pulls/%d/commits", repoPath(owner, repo), number),
-		url.Values{"verification": {leftOut}, "files": {leftOut}}, nil)
+	limit, read := tuning.Get().Forgejo.MergeBaseCommits, 0
+	commits, err := c.list(ctx, fmt.Sprintf("%s/pulls/%d/commits", repoPath(owner, repo), number),
+		url.Values{"verification": {leftOut}, "files": {leftOut}}, func(listedCommit) bool {
+			read++
+			return read > limit
+		})
 	if err != nil {
 		return false, fmt.Errorf("forgejo: commits of %s/%s#%d: %w", owner, repo, number, err)
 	}
+	if read > limit {
+		return true, nil
+	}
 	if len(commits) == 0 {
 		// The head is in the base branch, where it is its own merge base.
-		return pr.MergeBase == head, nil
+		return base == head, nil
 	}
 	listed := make(map[string]bool, len(commits))
 	for _, cm := range commits {
@@ -57,14 +69,14 @@ func (c *Client) MergeBaseSettled(ctx context.Context, owner, repo string, numbe
 			}
 		}
 	}
-	if !slices.Contains(outside, pr.MergeBase) {
+	if !slices.Contains(outside, base) {
 		return false, nil
 	}
 	for _, parent := range outside {
-		if parent == pr.MergeBase {
+		if parent == base {
 			continue
 		}
-		within, err := c.inHistory(ctx, owner, repo, parent, pr.MergeBase)
+		within, err := c.inHistory(ctx, owner, repo, parent, base)
 		if err != nil || !within {
 			return false, err
 		}

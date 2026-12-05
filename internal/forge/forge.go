@@ -183,12 +183,13 @@ type Client interface {
 	// that the forge computes the pull request's diff: GitHub compares the
 	// two, Forgejo reports the pull request's own.
 	MergeBase(ctx context.Context, owner, repo string, number int, base, head string) (string, error)
-	// MergeBaseSettled reports whether MergeBase answers for pull request
-	// number as it stands at head. Forgejo and Gitea work a pull request's
-	// merge base out in the background after a push, and answer with the
-	// one from before the push until then. GitHub and GitLab compute it for
-	// the head they are asked about, so it is always settled there.
-	MergeBaseSettled(ctx context.Context, owner, repo string, number int, head string) (bool, error)
+	// MergeBaseSettled reports whether base, MergeBase's answer for pull
+	// request number at head, is that head's. Forgejo and Gitea work a pull
+	// request's merge base out in the background after a push, and answer
+	// with the one from before the push until then. GitHub and GitLab
+	// compute it for the head they are asked about, so it is always settled
+	// there.
+	MergeBaseSettled(ctx context.Context, owner, repo string, number int, base, head string) (bool, error)
 	// PullRequestDiff is pull request number's unified diff, from base,
 	// its merge-base, to head. Forgejo diffs the pull request as it stands,
 	// which is from its current merge base to its current head. A diff too

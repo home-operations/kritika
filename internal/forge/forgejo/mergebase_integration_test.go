@@ -33,9 +33,14 @@ func TestMergeBaseSettledIntegration(t *testing.T) {
 			admin.call(bot, fixturePassword, "POST", repo+"/contents/"+path, body, nil)
 		}
 		// Two pull requests from the base branch as it was, which then
-		// gains a commit that neither has.
+		// gains a commit that neither has. Each has more commits than the
+		// page-capped instance gives in a page, so the commit whose parent
+		// is the merge base is on a later page than the head.
 		for i, style := range []string{"rebase", "merge"} {
 			write(style+".txt", style, "main")
+			for n := range 21 {
+				write(fmt.Sprintf("%s-%02d.txt", style, n), style, "")
+			}
 			admin.call(bot, fixturePassword, "POST", repo+"/pulls", map[string]any{"title": style, "head": style, "base": "main"}, nil)
 			if i == 1 {
 				write("drift.txt", "main", "")
@@ -53,9 +58,10 @@ func TestMergeBaseSettledIntegration(t *testing.T) {
 					t.Fatal(err)
 				}
 				lagged := 0
+				var lastRefusal error
 				for deadline := time.Now().Add(time.Minute); ; time.Sleep(50 * time.Millisecond) {
 					if time.Now().After(deadline) {
-						t.Fatalf("the merge base did not settle on %s (lagged %d times)", tip, lagged)
+						t.Fatalf("the merge base did not settle on %s (lagged %d times, last refusal: %v)", tip, lagged, lastRefusal)
 					}
 					pr, err := c.PullRequest(t.Context(), bot, "widgets", number)
 					if err != nil {
@@ -75,16 +81,15 @@ func TestMergeBaseSettledIntegration(t *testing.T) {
 					if err != nil {
 						t.Fatal(err)
 					}
-					settled, err := c.MergeBaseSettled(t.Context(), bot, "widgets", number, pr.HeadSHA)
-					if err != nil {
-						t.Fatal(err)
-					}
+					// The client refuses a merge base that the pull request
+					// reports no more: the forge caught up between the two.
+					settled, refused := c.MergeBaseSettled(t.Context(), bot, "widgets", number, base, pr.HeadSHA)
 					after, err := c.MergeBase(t.Context(), bot, "widgets", number, "main", pr.HeadSHA)
 					if err != nil {
 						t.Fatal(err)
 					}
-					if !settled || base != after {
-						lagged++
+					if refused != nil || !settled || base != after {
+						lagged, lastRefusal = lagged+1, refused
 						continue
 					}
 					if base != tip {

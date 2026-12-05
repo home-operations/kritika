@@ -397,6 +397,7 @@ var golden = map[string]any{
 	"forgejo.maxDiffBytes":     ByteSize(8 << 20),
 	"forgejo.pageSize":         50,
 	"forgejo.maxRedirects":     10,
+	"forgejo.mergeBaseCommits": 500,
 
 	"webhook.maxBody":         ByteSize(4 << 20),
 	"webhook.gitLabTolerance": 5 * time.Minute,

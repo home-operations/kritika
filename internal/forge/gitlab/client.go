@@ -206,7 +206,7 @@ func (c *Client) MergeBase(ctx context.Context, owner, repo string, number int, 
 
 // MergeBaseSettled implements forge.Client. A diff version records the merge
 // base of its own head.
-func (c *Client) MergeBaseSettled(context.Context, string, string, int, string) (bool, error) {
+func (c *Client) MergeBaseSettled(context.Context, string, string, int, string, string) (bool, error) {
 	return true, nil
 }
 

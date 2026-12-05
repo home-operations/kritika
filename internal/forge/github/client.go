@@ -69,7 +69,7 @@ func (c *Client) MergeBase(ctx context.Context, owner, repo string, _ int, base,
 
 // MergeBaseSettled implements forge.Client. The compare API computes the
 // merge base when it is asked.
-func (c *Client) MergeBaseSettled(context.Context, string, string, int, string) (bool, error) {
+func (c *Client) MergeBaseSettled(context.Context, string, string, int, string, string) (bool, error) {
 	return true, nil
 }
 

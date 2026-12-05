@@ -104,6 +104,12 @@ type Forgejo struct {
 	// MaxRedirects is how many redirects a request to the instance follows
 	// before it fails as a redirect loop.
 	MaxRedirects int `env:"KRITIKA_TUNING_FORGEJO_MAX_REDIRECTS" envDefault:"10" yaml:"maxRedirects,omitempty"`
+	// MergeBaseCommits is how many of a pull request's commits are read to
+	// tell whether its merge base is the pushed head's. The instance walks
+	// the pull request's whole history for every page of them, so a pull
+	// request with more commits is taken at the forge's word. At 500, that
+	// is ten pages of the default pageSize.
+	MergeBaseCommits int `env:"KRITIKA_TUNING_FORGEJO_MERGE_BASE_COMMITS" envDefault:"500" yaml:"mergeBaseCommits,omitempty"`
 }
 
 // Webhook holds the tunable values of package webhook.
