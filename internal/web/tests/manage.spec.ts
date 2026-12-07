@@ -226,6 +226,14 @@ test.describe('actions', () => {
     await expect(page.getByRole('button', { name: 'Reindex' })).toHaveCount(0);
   });
 
+  test('say that a repository is no longer reached', async ({ page }) => {
+    await setup(page, adminMe, [[new RegExp(`${API}/repos/alpha/one$`), { ...g.repoDetail, reached: false, enabled: false }]]);
+    await page.goto(`/#/a/${S}/repos/alpha/one`);
+    await page.getByRole('button', { name: 'Repository settings', exact: true }).click();
+    await expect(page.getByText('no longer reached on the forge')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Reindex' })).toHaveCount(0);
+  });
+
   test('are hidden from an account member', async ({ page }) => {
     await setup(page, memberMe);
     await page.goto(`/#/a/${S}/reviews/rev-1`);
@@ -557,9 +565,19 @@ test.describe('repository switches', () => {
     expect(sent[0]!.body).toEqual({ on: true });
   });
 
-  test('the list shows forks or archived repositories only when asked, and an admin can resync it', async ({ page }) => {
+  test('a repository no longer reached cannot be turned on', async ({ page }) => {
+    const gone: T.Repository = { ...g.repoPage.items[0]!, id: 'repo-5', fullName: 'alpha/gone', reached: false, enabled: false, turnedOn: true };
+    await turnable(page, [gone]);
+    await page.goto(`/${REPOS}?type=unreachable`);
+    await expect(page.getByText('no longer reaches these on GitHub')).toBeVisible();
+    await expect(page.getByRole('switch', { name: 'Review and index alpha/gone' })).toBeDisabled();
+    await expect(page.getByRole('checkbox', { name: 'Select alpha/gone' })).toHaveCount(0);
+    await expect(page.getByRole('checkbox', { name: 'Select every repository shown' })).toHaveCount(0);
+  });
+
+  test('the list shows forks, archived or unreachable repositories only when asked, and an admin can resync it', async ({ page }) => {
     const seen = await setup(page, adminMe, [repos]);
-    const sent = await g.mockWrites(page, [['POST', /\/api\/v1\/admin\/connections\/[^/]+\/repositories$/, { status: 200, body: { added: 2 } }]]);
+    const sent = await g.mockWrites(page, [['POST', /\/api\/v1\/admin\/connections\/[^/]+\/repositories$/, { status: 200, body: { added: 2, disabled: 1 } }]]);
     await page.goto(`/${REPOS}`);
     const lists = () => seen.filter((u) => u.pathname.endsWith('/repos')).map((u) => u.searchParams.get('type'));
     await expect.poll(lists).toEqual([null]);
@@ -568,9 +586,13 @@ test.describe('repository switches', () => {
     await expect(page.getByText('A fork is only reviewed and indexed once turned on here.')).toBeVisible();
     await page.getByRole('combobox', { name: 'Type' }).selectOption('archived');
     await expect.poll(() => lists().at(-1)).toBe('archived');
+    await page.getByRole('combobox', { name: 'Type' }).selectOption('unreachable');
+    await expect.poll(() => lists().at(-1)).toBe('unreachable');
 
+    await page.getByRole('checkbox', { name: 'Select alpha/one' }).check();
     await page.getByRole('button', { name: 'Resync from GitHub' }).click();
-    await expect(page.getByRole('status')).toContainText('Resynced from GitHub: 2 repositories added');
+    await expect(page.getByRole('status')).toContainText('Resynced from GitHub: 2 repositories added, 1 repository no longer reached');
+    await expect(page.getByRole('group', { name: 'Selected repositories' })).toHaveCount(0);
     const detail = g.golden<T.AccountDetail>('account_detail');
     expect(sent.map((s) => s.url.pathname)).toEqual([`/api/v1/admin/connections/${detail.connection.name}/repositories`]);
   });

@@ -45,9 +45,11 @@ type SetupStatus struct {
 	Embedding bool `json:"embedding"`
 }
 
-// RegisterResult is how many repositories a registration added.
+// RegisterResult is how many repositories a registration added, and how
+// many it disabled because a listing no longer has them.
 type RegisterResult struct {
-	Added int `json:"added"`
+	Added    int `json:"added"`
+	Disabled int `json:"disabled"`
 }
 
 // Accepted is an action queued. JobID is the queued job, when there is one.

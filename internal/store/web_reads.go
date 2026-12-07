@@ -351,16 +351,20 @@ type RepoKind string
 // neither archived nor a fork, but for the forks an admin turned on.
 // RepoForks is every fork not archived, RepoPublic every public repository
 // not archived, fork or not, and RepoArchived every archived repository.
+// Each of those holds only repositories that the account's connection
+// reaches. RepoUnreachable is the rest, whatever else they are: the ones
+// deleted, renamed, transferred or taken from what the connection reaches.
 const (
-	RepoInUse    RepoKind = ""
-	RepoForks    RepoKind = "forks"
-	RepoPublic   RepoKind = "public"
-	RepoArchived RepoKind = "archived"
+	RepoInUse       RepoKind = ""
+	RepoForks       RepoKind = "forks"
+	RepoPublic      RepoKind = "public"
+	RepoArchived    RepoKind = "archived"
+	RepoUnreachable RepoKind = "unreachable"
 )
 
 // Valid reports whether k is a kind a list takes.
 func (k RepoKind) Valid() bool {
-	return k == RepoInUse || k == RepoForks || k == RepoPublic || k == RepoArchived
+	return k == RepoInUse || k == RepoForks || k == RepoPublic || k == RepoArchived || k == RepoUnreachable
 }
 
 // RepoFilter picks the repositories a list shows: those of Kind.
@@ -377,10 +381,11 @@ func ListRepos(ctx context.Context, tx pgx.Tx, f RepoFilter, p Page) ([]RepoRow,
 	rows, err := tx.Query(ctx, `SELECT `+repoColumns+`
 		WHERE ($1 OR (r.name, r.id) > ($2, $3::uuid))
 		  AND CASE $5
-			WHEN 'forks' THEN r.fork AND NOT r.archived
-			WHEN 'public' THEN r.visibility = 'public' AND NOT r.archived
-			WHEN 'archived' THEN r.archived
-			ELSE NOT r.archived AND (NOT r.fork OR coalesce(r.turned_on, false))
+			WHEN 'unreachable' THEN NOT r.enabled
+			WHEN 'forks' THEN r.enabled AND r.fork AND NOT r.archived
+			WHEN 'public' THEN r.enabled AND r.visibility = 'public' AND NOT r.archived
+			WHEN 'archived' THEN r.enabled AND r.archived
+			ELSE r.enabled AND NOT r.archived AND (NOT r.fork OR coalesce(r.turned_on, false))
 		  END
 		ORDER BY r.name, r.id LIMIT $4`, p.After.First(), p.After.S, p.afterID(), p.Limit+1, string(f.Kind))
 	if err != nil {

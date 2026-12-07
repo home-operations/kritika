@@ -39,7 +39,8 @@
   }
   // Which repositories the list shows. By default, it shows those kritika can
   // run: neither archived nor forks, except for the forks turned on. Otherwise,
-  // it shows the forks, the public ones, or the archived ones.
+  // it shows the forks, the public ones, the archived ones, or the ones that
+  // the account's connection no longer reaches.
   const kind = $derived(filter?.type ?? '');
   let filterEl = $state<HTMLInputElement | undefined>(undefined);
 
@@ -81,6 +82,8 @@
   let confirmReindex = $state(false);
 
   const isOn = (r: Repository): boolean => r.enabled;
+  // No admin's choice runs a repository that is archived or no longer reached.
+  const fixed = (r: Repository): boolean => r.archived || !r.reached;
   const indexIcon: Record<IndexRunStatus, string> = {
     running: mdiProgressClock,
     completed: mdiCheck,
@@ -110,7 +113,7 @@
   }
 
   function pickAll(rows: Repository[], on: boolean): void {
-    const names = rows.filter((r) => !r.archived).map((r) => r.fullName);
+    const names = rows.filter((r) => !fixed(r)).map((r) => r.fullName);
     selected = on ? [...new Set([...selected, ...names])] : selected.filter((n) => !names.includes(n));
   }
 
@@ -139,13 +142,16 @@
   }
 
   // resync lists the repositories the account's App or bot reaches again, which
-  // records any newly archived, unarchived or added since.
+  // records any newly archived, unarchived, added or no longer reached since.
   async function resync(): Promise<void> {
     busy = true;
     try {
       const d = await getJSON<AccountDetail>(accountApi(slug));
       const r = await sendJSON<RegisterResult>('POST', `/api/v1/admin/connections/${encodeURIComponent(d.connection.name)}/repositories`);
-      toast(r?.added ? `Resynced from ${forge}: ${plural(r.added)} added` : `Resynced from ${forge}`);
+      const changes = [r?.added ? `${plural(r.added)} added` : '', r?.disabled ? `${plural(r.disabled)} no longer reached` : ''].filter(Boolean);
+      toast(changes.length ? `Resynced from ${forge}: ${changes.join(', ')}` : `Resynced from ${forge}`);
+      // A picked repository can leave the list, where no bulk action must reach it.
+      selected = [];
       void paged.load();
     } catch (err) {
       toast(`Resync failed: ${describe(err)}`, 'danger');
@@ -158,7 +164,7 @@
     setFilter({ type: k || undefined });
   }
 
-  const empty = $derived(kind === 'forks' ? 'No forks.' : kind === 'public' ? 'No public repositories.' : kind === 'archived' ? 'No archived repositories.' : 'No repositories yet.');
+  const empty = $derived(kind === 'forks' ? 'No forks.' : kind === 'public' ? 'No public repositories.' : kind === 'archived' ? 'No archived repositories.' : kind === 'unreachable' ? 'No unreachable repositories.' : 'No repositories yet.');
 
   const selectedOff = $derived(paged.items.filter((r) => selected.includes(r.fullName) && !isOn(r)).length);
 </script>
@@ -180,6 +186,7 @@
           <option value="forks">Forks</option>
           <option value="public">Public</option>
           <option value="archived">Archived</option>
+          <option value="unreachable">Unreachable</option>
         </select>
       </label>
       {#if manage && selected.length}
@@ -198,6 +205,11 @@
       <p class="small muted text-ui-sm">Anyone on the internet can read the reviews, summaries and inline comments kritika posts on a public repository.</p>
     {:else if kind === 'archived'}
       <p class="small muted text-ui-sm">Archived repositories are inactive. Unarchive on {forge}, resync, then turn it on if it is off.</p>
+    {:else if kind === 'unreachable'}
+      <p class="small muted text-ui-sm">
+        The account's connection no longer reaches these on {forge}: each was deleted, renamed, transferred or taken from what it reaches.
+        None is reviewed or indexed. One that it reaches again returns to the other lists.
+      </p>
     {:else}
       <p class="small muted text-ui-sm">
         Newly discovered repositories start off. Turn on the repositories you want reviewed and indexed. Their first indexes are queued a
@@ -218,11 +230,11 @@
               <tr>
                 {#if manage}
                   <th scope="col">
-                    {#if rows.some((r) => !r.archived)}
+                    {#if rows.some((r) => !fixed(r))}
                       <Checkbox
                         label="Select every repository shown"
-                        checked={rows.every((r) => r.archived || selected.includes(r.fullName))}
-                        indeterminate={!rows.every((r) => r.archived || selected.includes(r.fullName)) && rows.some((r) => !r.archived && selected.includes(r.fullName))}
+                        checked={rows.every((r) => fixed(r) || selected.includes(r.fullName))}
+                        indeterminate={!rows.every((r) => fixed(r) || selected.includes(r.fullName)) && rows.some((r) => !fixed(r) && selected.includes(r.fullName))}
                         onchange={(on) => pickAll(rows, on)}
                       />
                     {/if}
@@ -242,7 +254,7 @@
                 <tr class="row-toggles" class:row-expanded={expanded[key]} onclick={(e) => { if (rowToggles(e)) expanded[key] = !expanded[key]; }}>
                   {#if manage}
                     <td>
-                      {#if !repo.archived}
+                      {#if !fixed(repo)}
                         <input
                           type="checkbox"
                           aria-label={`Select ${repo.fullName}`}
@@ -255,12 +267,12 @@
                   <td class="mono"><a href={href(repoRoute(slug, repo.fullName))}>{repo.fullName}</a> <RepoTraits r={repo} /></td>
                   <td>
                     {#if manage}
-                      <span class="toggle inline-flex items-center gap-1.5 [vertical-align:middle]" title={repo.archived ? `Archived on ${forge}: unarchive it there first` : undefined}>
+                      <span class="toggle inline-flex items-center gap-1.5 [vertical-align:middle]" title={!repo.reached ? `No longer reached on ${forge}` : repo.archived ? `Archived on ${forge}: unarchive it there first` : undefined}>
                         <Switch.Root
                           class="switch relative flex-none w-7.5 h-4.5 p-0 border-0 rounded-[999px] [background:color-mix(in_srgb,_var(--muted)_70%,_var(--panel))] cursor-pointer [transition:background_0.15s]"
                           aria-label={`Review and index ${repo.fullName}`}
                           checked={isOn(repo)}
-                          disabled={busy || repo.archived}
+                          disabled={busy || fixed(repo)}
                           onCheckedChange={(on) => setEnabled([repo.fullName], on)}
                         >
                           <Switch.Thumb class="switch-thumb absolute top-0.5 left-0.5 w-3.5 h-3.5 rounded-[50%] bg-panel shadow-[0_1px_2px_color-mix(in_srgb,_var(--text)_30%,_transparent)] [transition:transform_0.15s]" />

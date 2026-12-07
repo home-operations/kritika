@@ -6,6 +6,7 @@ import (
 	"crypto/rand"
 	"crypto/rsa"
 	"crypto/x509"
+	"encoding/json"
 	"encoding/pem"
 	"log/slog"
 	"net/http"
@@ -41,7 +42,8 @@ apps:
 // TestRegisterReachedJudgesByTheDatabaseClock: the dashboard's resync tells
 // the rows that a webhook wrote since its listing by the database's clock, as
 // the leader's sync does. So an application clock behind the database's does
-// not leave aside what a fresh listing says of a repository.
+// not leave aside what a fresh listing says of a repository, or keep one
+// that the listing lacks. The response counts the ones it disabled.
 func TestRegisterReachedJudgesByTheDatabaseClock(t *testing.T) {
 	ctx := t.Context()
 	key, err := rsa.GenerateKey(rand.Reader, 2048)
@@ -73,8 +75,12 @@ func TestRegisterReachedJudgesByTheDatabaseClock(t *testing.T) {
 	}
 	account, _ := file.Account(configfile.ForgeGitHub, "wr")
 	id := configfile.RepositoryID(account.ID(), "wr/one")
-	// A webhook named it private before the listing below was taken.
+	// A webhook named it private before the listing below was taken, and
+	// named wr/gone, which that listing lacks.
 	if err := st.WithAccount(ctx, account.ID(), func(tx pgx.Tx) error {
+		if _, _, err := store.EnsureRepository(ctx, tx, account.ID(), store.ReachedRepository{FullName: "wr/gone", DefaultBranch: "main"}); err != nil {
+			return err
+		}
 		_, _, err := store.EnsureRepository(ctx, tx, account.ID(), store.ReachedRepository{
 			FullName: "wr/one", DefaultBranch: "main", Traits: &configfile.RepoTraits{Visibility: "private"},
 		})
@@ -120,9 +126,14 @@ func TestRegisterReachedJudgesByTheDatabaseClock(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	var res RegisterResult
+	err = json.NewDecoder(resp.Body).Decode(&res)
 	_ = resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		t.Fatalf("resync status = %d, want 200", resp.StatusCode)
+	if resp.StatusCode != http.StatusOK || err != nil {
+		t.Fatalf("resync status = %d, %v, want 200", resp.StatusCode, err)
+	}
+	if res != (RegisterResult{Disabled: 1}) {
+		t.Errorf("resync = %+v, want no repository added and wr/gone disabled", res)
 	}
 
 	var visibility string

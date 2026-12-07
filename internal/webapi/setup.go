@@ -57,11 +57,13 @@ func (s *Server) registerReached(w http.ResponseWriter, r *http.Request) error {
 		if !ok || len(a.Repositories) == 0 {
 			continue
 		}
-		added, _, err := s.store.RegisterRepositories(r.Context(), acct.ID(), store.Listing{Repos: a.Repositories, Partial: a.Partial}, listedAt)
+		listing := store.Listing{Repos: a.Repositories, Partial: a.Partial}
+		added, disabled, err := s.store.RegisterRepositories(r.Context(), acct.ID(), listing, listedAt)
 		if err != nil {
 			return err
 		}
 		res.Added += added
+		res.Disabled += disabled
 	}
 	writeJSON(w, http.StatusOK, res)
 	return nil

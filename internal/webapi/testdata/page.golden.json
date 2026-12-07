@@ -4,6 +4,7 @@
       "id": "repo-1",
       "fullName": "alpha/one",
       "enabled": true,
+      "reached": true,
       "defaultBranch": "main",
       "archived": false,
       "fork": false,

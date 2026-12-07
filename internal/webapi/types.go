@@ -246,9 +246,13 @@ type ReviewRef struct {
 
 // Repository is one row of the repository list.
 type Repository struct {
-	ID            string `json:"id"`
-	FullName      string `json:"fullName"`
-	Enabled       bool   `json:"enabled"`
+	ID       string `json:"id"`
+	FullName string `json:"fullName"`
+	Enabled  bool   `json:"enabled"`
+	// Reached is whether the account's connection still reaches it. It is
+	// false for one deleted, renamed, transferred or taken from what the
+	// connection reaches, which never runs whatever TurnedOn says.
+	Reached       bool   `json:"reached"`
 	DefaultBranch string `json:"defaultBranch"`
 	Archived      bool   `json:"archived"`
 	Fork          bool   `json:"fork"`
