@@ -158,7 +158,7 @@
       const d = await getJSON<AccountDetail>(accountApi(slug));
       const r = await sendJSON<RegisterResult>('POST', `/api/v1/admin/connections/${encodeURIComponent(d.connection.name)}/repositories`);
       // The connection can serve other accounts, whose changes are not this page's.
-      const c = r?.accounts[d.slug];
+      const c = r?.accounts?.[d.slug];
       const changes = [c?.added ? `${plural(c.added)} added` : '', c?.disabled ? `${plural(c.disabled)} no longer reached` : ''].filter(Boolean);
       toast(changes.length ? `Resynced from ${forge}: ${changes.join(', ')}` : `Resynced from ${forge}`);
       void paged.load();
