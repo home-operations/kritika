@@ -5,10 +5,25 @@ package forgejo
 import (
 	"encoding/base64"
 	"fmt"
+	"net/http"
 	"slices"
+	"strconv"
+	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 )
+
+// laterPages counts the pages of commits after the first that pass through
+// it.
+type laterPages struct{ read atomic.Int32 }
+
+func (p *laterPages) RoundTrip(r *http.Request) (*http.Response, error) {
+	if page, _ := strconv.Atoi(r.URL.Query().Get("page")); page > 1 && strings.HasSuffix(r.URL.Path, "/commits") {
+		p.read.Add(1)
+	}
+	return http.DefaultTransport.RoundTrip(r)
+}
 
 // TestMergeBaseSettledIntegration pushes to pull requests on real Gitea and
 // Forgejo instances, which work the merge base out some time after: a rebase
@@ -21,7 +36,8 @@ func TestMergeBaseSettledIntegration(t *testing.T) {
 		sfx := fmt.Sprintf("%x", time.Now().UnixNano())[8:]
 		bot := "bot-" + sfx
 		admin.createUser(bot)
-		c, err := NewGiteaClient(admin.base, admin.token(bot, "read:user", "write:repository", "write:issue"), "", nil)
+		later := &laterPages{}
+		c, err := NewGiteaClient(admin.base, admin.token(bot, "read:user", "write:repository", "write:issue"), "", &http.Client{Transport: later})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -35,14 +51,19 @@ func TestMergeBaseSettledIntegration(t *testing.T) {
 			}
 			admin.call(bot, fixturePassword, "POST", repo+"/contents/"+path, body, nil)
 		}
-		// open is a pull request from a new branch, head, of 22 commits on
-		// main: more than the page-capped instance gives in a page.
+		// branch is a new branch of 22 commits on main: more than the
+		// page-capped instance gives in a page.
+		branch := func(name string) {
+			t.Helper()
+			write(name+".txt", name, "main")
+			for n := range 21 {
+				write(fmt.Sprintf("%s-%02d.txt", name, n), name, "")
+			}
+		}
+		// open is a pull request from such a branch, head.
 		open := func(head, base string) int {
 			t.Helper()
-			write(head+".txt", head, "main")
-			for n := range 21 {
-				write(fmt.Sprintf("%s-%02d.txt", head, n), head, "")
-			}
+			branch(head)
 			var pr struct{ Number int }
 			admin.call(bot, fixturePassword, "POST", repo+"/pulls", map[string]any{"title": head, "head": head, "base": base}, &pr)
 			return pr.Number
@@ -80,8 +101,9 @@ func TestMergeBaseSettledIntegration(t *testing.T) {
 			}
 		}
 		// settle waits for pull request number's merge base to be called
-		// settled, and makes sure that it is one of want.
-		settle := func(t *testing.T, number int, want ...string) {
+		// settled, and makes sure that it is one of want. It returns how
+		// many pages of commits after the first that answer read.
+		settle := func(t *testing.T, number int, want ...string) int32 {
 			t.Helper()
 			pr, err := c.PullRequest(t.Context(), bot, "widgets", number)
 			if err != nil {
@@ -100,6 +122,7 @@ func TestMergeBaseSettledIntegration(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
+				read := later.read.Load()
 				settled, refused := c.MergeBaseSettled(t.Context(), bot, "widgets", number, base, pr.HeadSHA)
 				after, err := c.MergeBase(t.Context(), bot, "widgets", number, "", pr.HeadSHA)
 				if err != nil {
@@ -113,7 +136,7 @@ func TestMergeBaseSettledIntegration(t *testing.T) {
 					t.Fatalf("a settled merge base = %s, want one of %v", base, want)
 				}
 				t.Logf("settled after %d lagging answers", lagged)
-				return
+				return later.read.Load() - read
 			}
 		}
 
@@ -151,12 +174,13 @@ func TestMergeBaseSettledIntegration(t *testing.T) {
 		})
 
 		// A pull request and its base branch, trunk, that merge each other:
-		// the head takes trunk's commit, and trunk then takes early, the
+		// the head takes trunk's commits, and trunk then takes early, the
 		// pull request's commits before its last. Each of the two is a
 		// merge base of the head and trunk, and the forge reports one of
-		// them.
+		// them. Past either, each side has more commits than the
+		// page-capped instance gives in a page.
 		t.Run("crossed", func(t *testing.T) {
-			write("trunk.txt", "trunk", "main")
+			branch("trunk")
 			number := open("crossed", "trunk")
 			admin.call(bot, fixturePassword, "POST", repo+"/branches", map[string]any{"new_branch_name": "early", "old_branch_name": "crossed"}, nil)
 			var into struct{ Number int }
@@ -166,7 +190,9 @@ func TestMergeBaseSettledIntegration(t *testing.T) {
 			update(t, number, "merge")
 			settle(t, number, bases[0])
 			update(t, into.Number, "merge")
-			settle(t, number, bases...)
+			if read := settle(t, number, bases...); admin.capped && read == 0 {
+				t.Error("the merge base settled without a second page of commits")
+			}
 		})
 	})
 }

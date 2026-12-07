@@ -107,11 +107,11 @@ type Forgejo struct {
 	// MergeBaseCommits is how many commits past a pull request's merge
 	// base are read to tell whether it is the pushed head's: those of the
 	// head or those of the base branch, whichever are fewer. They are read
-	// only where counts of them do not tell, which is where the merge base
-	// is not the pushed head's, or the pull request's branch and its base
-	// branch merged each other. Past this many on both sides, the instance
-	// is one that cannot say. At 500, that is ten pages of the default
-	// pageSize.
+	// only where counts of them do not tell: where the pull request's
+	// branch and its base branch merged each other, or the merge base is
+	// not the pushed head's and neither branch has the other's last commit.
+	// Past this many on both sides, the instance is one that cannot say.
+	// At 500, that is ten pages of the default pageSize.
 	MergeBaseCommits int `env:"KRITIKA_TUNING_FORGEJO_MERGE_BASE_COMMITS" envDefault:"500" yaml:"mergeBaseCommits,omitempty"`
 }
 

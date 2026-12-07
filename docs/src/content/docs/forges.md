@@ -433,8 +433,10 @@ question to the forge has `tuning.worker.mergeBaseTimeout` to answer.
 kritika compares the reported merge base with the commits that the head and
 the base branch are at. Counts of commits are enough when the merge base is
 correct, unless the pull request's branch and its base branch merged each
-other. Otherwise, kritika reads the commits after the merge base, on the
-side that has fewer of them. If both sides have more than
+other. Counts are also enough to refuse a merge base when one branch has
+the last commit of the other, as after a rebase onto the base branch.
+Otherwise, kritika reads the commits after the merge base, on the side that
+has fewer of them. If both sides have more than
 `tuning.forgejo.mergeBaseCommits`, the forge counts as one that cannot
 answer.
 

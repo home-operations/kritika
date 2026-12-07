@@ -33,7 +33,9 @@ const notIn = "not"
 // base is a merge base of the two when it is in the history of both and no
 // commit that builds on it is. Where the head has as many commits outside
 // base's history as outside the base branch's, the two share base's history
-// and nothing more. Where it has more, they merged each other, or base is
+// and nothing more. Where it has more, they share more. If one of the two
+// is in the history of the other, it is their one merge base, and base is
+// from before the push. If neither is, they merged each other, or base is
 // from before the push. Then the commits past base on the side that has
 // fewer of them are read, and those with base as a parent must not be in
 // the other side's history. Neither side is read past MergeBaseCommits.
@@ -66,8 +68,14 @@ func (c *Client) MergeBaseSettled(ctx context.Context, owner, repo string, numbe
 	if err != nil || ahead == past {
 		return err == nil, err
 	}
+	if past == 0 {
+		// The head is in the base branch's history, and is their merge base.
+		return false, nil
+	}
 	behind, err := c.beyond(ctx, owner, repo, tip, base)
-	if err != nil {
+	// ahead-past commits past base are in both histories, and they are all
+	// of the base branch's where it is in the head's history.
+	if err != nil || ahead-past == behind {
 		return false, err
 	}
 	from, other, count := head, tip, ahead

@@ -154,7 +154,12 @@ func TestMergeBaseSettled(t *testing.T) {
 		{name: "a merge base that is no commit of the head", commits: mainline.with(history{"h": {"b0"}}), mergeBase: "b1"},
 		{name: "a merge base that is no commit of the base branch", commits: mainline.with(history{"y": {"b0"}, "h": {"y"}}), mergeBase: "y"},
 		{name: "a head in the base branch is its own merge base", commits: taken, mergeBase: "h", want: true},
-		{name: "a head in the base branch still has the merge base from before", commits: taken, mergeBase: "b0", pages: 1},
+		{name: "a head in the base branch still has the merge base from before", commits: taken, mergeBase: "b0"},
+		{name: "the merge base from before a rebase onto the base branch's last commit", commits: mainline.with(history{"h": {"tip"}}), mergeBase: "b1"},
+		{
+			name: "the merge base from before a merge of the base branch's last commit", commits: mainline.with(history{"c1": {"b0"}, "h": {"c1", "tip"}}),
+			mergeBase: "b0",
+		},
 		{name: "the merge base is the base branch commit that the head merged", commits: merged, mergeBase: "b1", want: true},
 		{name: "the merge base from before a merge of the base branch", commits: merged, mergeBase: "b0", pages: 1},
 		{name: "the merge base of a pull request of three pages", commits: line(2*size + 20), mergeBase: "b1", want: true},
@@ -195,22 +200,31 @@ func TestMergeBaseSettled(t *testing.T) {
 func TestMergeBaseSettledBoundsTheCommits(t *testing.T) {
 	size := tuning.Get().Forgejo.PageSize
 	tuning.Override(t, func(v *tuning.Values) { v.Forgejo.MergeBaseCommits = size })
+	// The base branch went more commits than the bound past b0, and the
+	// pull request was then rebased onto it.
+	far := history{"b0": nil, "f0": {"b0"}, "h": {"tip"}}
+	for i := range size {
+		far[fmt.Sprintf("f%d", i+1)] = []string{fmt.Sprintf("f%d", i)}
+	}
+	far["tip"] = []string{fmt.Sprintf("f%d", size)}
 	tests := []struct {
-		name    string
-		commits history
-		pages   int
-		want    bool
-		wantErr bool
+		name      string
+		commits   history
+		mergeBase string
+		pages     int
+		want      bool
+		wantErr   bool
 	}{
 		// The head, and the base branch's tip, are one more commit past x1.
-		{name: "the fewer commits are at the bound", commits: crossed(size-1, 3*size), pages: 1, want: true},
-		{name: "a large pull request, with few commits of the base branch to read", commits: crossed(3*size, 2), pages: 1, want: true},
-		{name: "both sides are past the bound", commits: crossed(size, size), wantErr: true},
+		{name: "the fewer commits are at the bound", commits: crossed(size-1, 3*size), mergeBase: "x1", pages: 1, want: true},
+		{name: "a large pull request, with few commits of the base branch to read", commits: crossed(3*size, 2), mergeBase: "x1", pages: 1, want: true},
+		{name: "both sides are past the bound", commits: crossed(size, size), mergeBase: "x1", wantErr: true},
+		{name: "the merge base from before a rebase, with both sides past the bound", commits: far, mergeBase: "b0"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			f := newMergeBaseFake(t, tt.commits, "x1")
-			got, err := f.client(t).MergeBaseSettled(t.Context(), "acme", "widgets", 7, "x1", "h")
+			f := newMergeBaseFake(t, tt.commits, tt.mergeBase)
+			got, err := f.client(t).MergeBaseSettled(t.Context(), "acme", "widgets", 7, tt.mergeBase, "h")
 			if got != tt.want || (err != nil) != tt.wantErr {
 				t.Fatalf("MergeBaseSettled = %v, %v, want %v (an error: %v)", got, err, tt.want, tt.wantErr)
 			}

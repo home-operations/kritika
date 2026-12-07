@@ -46,6 +46,7 @@ func eachForge(t *testing.T, test func(*testing.T, *forgeAdmin)) {
 		t.Run(name, func(t *testing.T) {
 			test(t, &forgeAdmin{
 				t: t, base: strings.TrimSuffix(base, "/"), user: user, password: password, forgejo: strings.HasPrefix(name, "forgejo"),
+				capped: strings.HasSuffix(name, "-capped"),
 			})
 		})
 	}
@@ -212,6 +213,9 @@ type forgeAdmin struct {
 	// forgejo says the instance is Forgejo rather than Gitea, where the
 	// two list differently.
 	forgejo bool
+	// capped says the instance gives fewer items in a page than the client
+	// asks for.
+	capped bool
 }
 
 // call sends body to path as user, authenticated by password, and decodes the
