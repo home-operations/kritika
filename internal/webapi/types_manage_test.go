@@ -24,7 +24,7 @@ func init() {
 			WebURL: "https://kritika.example", HooksURL: "https://kritika.example/hooks/", Connections: []string{"alpha-bot"},
 			ReviewModel: "openrouter/acme-large",
 		},
-		"register_result": RegisterResult{Added: 3},
+		"register_result": RegisterResult{Accounts: map[string]RegisterCount{"github/alpha": {Added: 3, Disabled: 1}}},
 		"audit_event": AuditEvent{
 			ID: "7", At: t0, Actor: &goldenUser, Account: "github/alpha", Action: AuditRepoReindex, Target: "alpha/one",
 			Detail: json.RawMessage(`{"jobId":42}`),

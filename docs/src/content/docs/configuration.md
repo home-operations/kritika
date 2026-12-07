@@ -836,8 +836,9 @@ the configuration is applied and again on every poll. The Repositories
 page's "Resync from" button, which names the account's forge, does the
 same at once. Each of these also disables the repositories that the
 connection no longer reaches, such as one deleted, renamed or
-transferred on the forge. A listing that fails or comes back empty
-disables nothing.
+transferred on the forge. The Repositories page lists those under
+**Unreachable**. A listing that fails or comes back empty disables
+nothing.
 
 Newly discovered repositories start turned off, even when the root sets
 `enabled: true`. To begin polling, indexing and reviews, turn them on

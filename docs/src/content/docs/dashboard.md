@@ -164,6 +164,11 @@ unarchiving a repository. It names the account's forge, such as
 **Resync from Forgejo**. Then enable the repository if it is still off. The
 next poll can pick up open pull requests created while it was disabled.
 
+A repository that the connection no longer reaches leaves the list, such as
+one deleted, renamed or transferred on the forge. To see it, select
+**Unreachable** under **Type**. Its reviews and findings stay. It cannot be
+turned on until the connection reaches it again.
+
 Click a column header to sort the repositories loaded so far by it, and again
 to reverse the order. The **Index** column sorts what is indexing first, then
 what is queued or waiting.

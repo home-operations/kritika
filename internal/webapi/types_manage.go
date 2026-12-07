@@ -45,9 +45,18 @@ type SetupStatus struct {
 	Embedding bool `json:"embedding"`
 }
 
-// RegisterResult is how many repositories a registration added.
+// RegisterResult is what a registration changed on each account whose
+// listing it registered, by the account's slug. A connection can serve many
+// accounts, and a page shows only one.
 type RegisterResult struct {
-	Added int `json:"added"`
+	Accounts map[string]RegisterCount `json:"accounts"`
+}
+
+// RegisterCount is how many of an account's repositories a registration
+// added, and how many it disabled because the listing no longer has them.
+type RegisterCount struct {
+	Added    int `json:"added"`
+	Disabled int `json:"disabled"`
 }
 
 // Accepted is an action queued. JobID is the queued job, when there is one.

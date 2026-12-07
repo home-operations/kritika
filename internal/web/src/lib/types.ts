@@ -350,6 +350,10 @@ export interface Repository {
   id: string;
   fullName: string;
   enabled: boolean;
+  // reached is whether the account's connection still reaches it. It is
+  // false for one deleted, renamed, transferred or taken from what the
+  // connection reaches, which never runs whatever turnedOn says.
+  reached: boolean;
   defaultBranch: string;
   archived: boolean;
   fork: boolean;
@@ -1221,8 +1225,16 @@ export interface SetupStatus {
   embedding: boolean;
 }
 
+// RegisterResult is what a registration changed on each account whose
+// listing it registered, by the account's slug.
 export interface RegisterResult {
+  accounts: Record<string, RegisterCount>;
+}
+
+export interface RegisterCount {
   added: number;
+  // disabled is how many the account's listing no longer has.
+  disabled: number;
 }
 
 export type AuditAction =
