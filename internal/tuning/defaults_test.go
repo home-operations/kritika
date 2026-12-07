@@ -212,6 +212,7 @@ var golden = map[string]any{
 	"worker.publishWait":               5 * time.Second,
 	"worker.labelsMovedSnooze":         time.Second,
 	"worker.mergeBaseWait":             2 * time.Minute,
+	"worker.mergeBaseTimeout":          30 * time.Second,
 	"worker.mergeBaseSnooze":           5 * time.Second,
 	"worker.stackTimeout":              10 * time.Second,
 	"worker.superviseInterval":         10 * time.Second,

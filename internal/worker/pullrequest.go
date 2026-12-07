@@ -187,13 +187,14 @@ func settledBase(
 // review is tried again later and never runs against it. A forge that could
 // not say is taken at its word: the question is asked on top of the review's
 // own forge calls, and must not hold back a review that they would let run.
-// A forge that stalls on the question is one that could not say.
+// A forge that takes longer than MergeBaseTimeout over the question is one
+// that could not say.
 func awaitMergeBase(
 	ctx context.Context, client forge.Client, pr *pullRequest, base string, queued time.Time, logger *slog.Logger,
 ) (bool, error) {
 	t := tuning.Get().Worker
 	owner, repo := pr.ownerRepo()
-	qctx, cancel := context.WithTimeout(ctx, t.MergeBaseWait)
+	qctx, cancel := context.WithTimeout(ctx, t.MergeBaseTimeout)
 	settled, err := client.MergeBaseSettled(qctx, owner, repo, pr.number, base, pr.headSHA)
 	cancel()
 	if ctx.Err() != nil {
