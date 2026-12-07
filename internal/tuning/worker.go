@@ -194,8 +194,14 @@ type Worker struct {
 	// the base branch's commits for the pull request's own. One that the
 	// forge could not answer for goes on against the merge base that the
 	// forge reports, so that a forge that cannot answer holds no review
-	// back. One look at the forge is also given this long to answer.
+	// back.
 	MergeBaseWait time.Duration `env:"KRITIKA_TUNING_WORKER_MERGE_BASE_WAIT" envDefault:"2m" yaml:"mergeBaseWait,omitempty"`
+	// MergeBaseTimeout is how long the forge is given to say whether its
+	// merge base is the pushed head's, each time it is asked: a few
+	// requests, and pages of commits for a pull request whose branch and
+	// base branch merged each other. A forge that takes longer is one that
+	// cannot answer.
+	MergeBaseTimeout time.Duration `env:"KRITIKA_TUNING_WORKER_MERGE_BASE_TIMEOUT" envDefault:"30s" yaml:"mergeBaseTimeout,omitempty"`
 	// MergeBaseSnooze is how long such a review waits to look again,
 	// without spending an attempt, or what is left of mergeBaseWait when
 	// that is less.

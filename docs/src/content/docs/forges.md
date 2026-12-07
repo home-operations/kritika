@@ -426,15 +426,17 @@ the pull request's own change. So a review of a pushed head waits until the
 reported merge base is that head's, for up to
 `tuning.worker.mergeBaseWait` after it was queued. After that, a review
 whose merge base is still the one from before the push fails its attempt,
-and kritika tries it again later. If the forge could not answer in that
-time, the review goes on against the merge base that the forge reports.
+and kritika tries it again later. If the forge cannot answer in that time,
+the review goes on against the merge base that the forge reports. Each
+question to the forge has `tuning.worker.mergeBaseTimeout` to answer.
 
-kritika tells from the pull request's commits whether the merge base is the
-pushed head's. For a pull request with more commits than
-`tuning.forgejo.mergeBaseCommits`, it compares counts of commits instead,
-which costs the forge less. The counts can accept a wrong merge base only
-where the pull request and its base branch have more than one merge base,
-as after merges in both directions between them.
+kritika compares the reported merge base with the commits that the head and
+the base branch are at. Counts of commits are enough when the merge base is
+correct, unless the pull request's branch and its base branch merged each
+other. Otherwise, kritika reads the commits after the merge base, on the
+side that has fewer of them. If both sides have more than
+`tuning.forgejo.mergeBaseCommits`, the forge counts as one that cannot
+answer.
 
 A bot account on Forgejo is not marked as a bot. A pull request opened by
 one, such as a Renovate user, is treated as a person's unless the

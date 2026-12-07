@@ -88,15 +88,32 @@ func TestAwaitMergeBase(t *testing.T) {
 	}
 }
 
-// TestAwaitMergeBaseBoundsAStalledForge: a forge that does not answer is
-// given mergeBaseWait, and is then one that cannot say.
+// TestAwaitMergeBaseBoundsAStalledForge: a forge that does not answer in
+// mergeBaseTimeout is one that cannot say, whatever is left of the wait.
 func TestAwaitMergeBaseBoundsAStalledForge(t *testing.T) {
-	tuning.Override(t, func(v *tuning.Values) { v.Worker.MergeBaseWait = 50 * time.Millisecond })
-	var asked string
+	tuning.Override(t, func(v *tuning.Values) { v.Worker.MergeBaseTimeout = 50 * time.Millisecond })
+	wait := tuning.Get().Worker.MergeBaseWait
 	pr := &pullRequest{repository: "acme/widgets", number: 7, headSHA: "h"}
-	done, err := awaitMergeBase(t.Context(), settleForge{stalls: true, asked: &asked}, pr, "b1", time.Now(), slog.New(slog.DiscardHandler))
-	if done || err != nil || asked != "b1" {
-		t.Fatalf("done = %v, err = %v after asking about %q, want the review to go on", done, err, asked)
+	for _, tt := range []struct {
+		name       string
+		queued     time.Time
+		wantSnooze bool
+	}{
+		{name: "within the wait, the review snoozes", queued: time.Now(), wantSnooze: true},
+		{name: "after the wait, the review goes on", queued: time.Now().Add(-wait)},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			var asked string
+			started := time.Now()
+			done, err := awaitMergeBase(t.Context(), settleForge{stalls: true, asked: &asked}, pr, "b1", tt.queued, slog.New(slog.DiscardHandler))
+			_, snoozed := errors.AsType[*river.JobSnoozeError](err)
+			if done != tt.wantSnooze || snoozed != tt.wantSnooze || (!snoozed && err != nil) || asked != "b1" {
+				t.Fatalf("done = %v, err = %v after asking about %q, want snooze = %v", done, err, asked, tt.wantSnooze)
+			}
+			if took := time.Since(started); took > wait/2 {
+				t.Fatalf("the forge was given %s to answer, want mergeBaseTimeout", took)
+			}
+		})
 	}
 }
 
