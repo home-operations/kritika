@@ -51,7 +51,7 @@ func (s *Server) registerReached(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	f := s.current.Get()
-	var res RegisterResult
+	res := RegisterResult{Accounts: map[string]RegisterCount{}}
 	for _, a := range accounts {
 		acct, ok := f.Account(in.Forge, a.Account)
 		if !ok || len(a.Repositories) == 0 {
@@ -62,8 +62,7 @@ func (s *Server) registerReached(w http.ResponseWriter, r *http.Request) error {
 		if err != nil {
 			return err
 		}
-		res.Added += added
-		res.Disabled += disabled
+		res.Accounts[acct.Slug()] = RegisterCount{Added: added, Disabled: disabled}
 	}
 	writeJSON(w, http.StatusOK, res)
 	return nil

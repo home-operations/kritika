@@ -1,4 +1,8 @@
 {
-  "added": 3,
-  "disabled": 1
+  "accounts": {
+    "github/alpha": {
+      "added": 3,
+      "disabled": 1
+    }
+  }
 }

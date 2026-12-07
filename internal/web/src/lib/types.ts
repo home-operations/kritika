@@ -1225,9 +1225,15 @@ export interface SetupStatus {
   embedding: boolean;
 }
 
+// RegisterResult is what a registration changed on each account whose
+// listing it registered, by the account's slug.
 export interface RegisterResult {
+  accounts: Record<string, RegisterCount>;
+}
+
+export interface RegisterCount {
   added: number;
-  // disabled is how many a listing no longer has.
+  // disabled is how many the account's listing no longer has.
   disabled: number;
 }
 

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { untrack } from 'svelte';
   import PageHeader from '../components/PageHeader.svelte';
   import { Switch } from 'bits-ui';
   import { href, replace } from '../router.svelte';
@@ -84,6 +85,14 @@
   const isOn = (r: Repository): boolean => r.enabled;
   // No admin's choice runs a repository that is archived or no longer reached.
   const fixed = (r: Repository): boolean => r.archived || !r.reached;
+  // A picked repository can leave the list, or lose its checkbox in it, on
+  // any snapshot, a live one included. No bulk action must reach it then.
+  $effect(() => {
+    const pickable = new Set(paged.items.filter((r) => !fixed(r)).map((r) => r.fullName));
+    untrack(() => {
+      if (selected.some((n) => !pickable.has(n))) selected = selected.filter((n) => pickable.has(n));
+    });
+  });
   const indexIcon: Record<IndexRunStatus, string> = {
     running: mdiProgressClock,
     completed: mdiCheck,
@@ -148,10 +157,10 @@
     try {
       const d = await getJSON<AccountDetail>(accountApi(slug));
       const r = await sendJSON<RegisterResult>('POST', `/api/v1/admin/connections/${encodeURIComponent(d.connection.name)}/repositories`);
-      const changes = [r?.added ? `${plural(r.added)} added` : '', r?.disabled ? `${plural(r.disabled)} no longer reached` : ''].filter(Boolean);
+      // The connection can serve other accounts, whose changes are not this page's.
+      const c = r?.accounts[d.slug];
+      const changes = [c?.added ? `${plural(c.added)} added` : '', c?.disabled ? `${plural(c.disabled)} no longer reached` : ''].filter(Boolean);
       toast(changes.length ? `Resynced from ${forge}: ${changes.join(', ')}` : `Resynced from ${forge}`);
-      // A picked repository can leave the list, where no bulk action must reach it.
-      selected = [];
       void paged.load();
     } catch (err) {
       toast(`Resync failed: ${describe(err)}`, 'danger');

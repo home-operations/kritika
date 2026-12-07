@@ -132,8 +132,8 @@ func TestRegisterReachedJudgesByTheDatabaseClock(t *testing.T) {
 	if resp.StatusCode != http.StatusOK || err != nil {
 		t.Fatalf("resync status = %d, %v, want 200", resp.StatusCode, err)
 	}
-	if res != (RegisterResult{Disabled: 1}) {
-		t.Errorf("resync = %+v, want no repository added and wr/gone disabled", res)
+	if len(res.Accounts) != 1 || res.Accounts[account.Slug()] != (RegisterCount{Disabled: 1}) {
+		t.Errorf("resync = %+v, want no repository added and wr/gone disabled, on %s alone", res, account.Slug())
 	}
 
 	var visibility string

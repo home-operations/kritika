@@ -639,8 +639,13 @@ func testRepoKinds(t *testing.T, e *apiEnv) {
 	if got := list("?type=public"); got != "wa/two:false" {
 		t.Errorf("public: repos?type=public = %q, want the public repository not archived", got)
 	}
-	if _, body := e.getBody("member-a", "/api/v1/accounts/github/wa/repos?type=public"); !bytes.Contains(body, []byte(`"visibility":"public"`)) {
-		t.Errorf("public: the row does not say it is public: %s", body)
+	_, public := e.getBody("member-a", "/api/v1/accounts/github/wa/repos?type=public")
+	if !bytes.Contains(public, []byte(`"visibility":"public"`)) {
+		t.Errorf("public: the row does not say it is public: %s", public)
+	}
+	// wa/two is off, and the connection still reaches it.
+	if !bytes.Contains(public, []byte(`"reached":true`)) {
+		t.Errorf("public: the row does not say the connection reaches it: %s", public)
 	}
 	if status, _ := e.getBody("member-a", "/api/v1/accounts/github/wa/repos?type=secret"); status != 400 {
 		t.Errorf("an unknown kind: status %d, want 400", status)
@@ -661,8 +666,13 @@ func testRepoKinds(t *testing.T, e *apiEnv) {
 			t.Errorf("unreachable: repos%s = %q, want %q", tt.query, got, tt.want)
 		}
 	}
-	if _, body := e.getBody("member-a", "/api/v1/accounts/github/wa/repos?type=unreachable"); bytes.Contains(body, []byte(`"reached":true`)) {
-		t.Errorf("unreachable: a row says the connection reaches it: %s", body)
+	if _, body := e.getBody("member-a", "/api/v1/accounts/github/wa/repos?type=unreachable"); bytes.Count(body, []byte(`"reached":false`)) != 2 {
+		t.Errorf("unreachable: not every row says the connection does not reach it: %s", body)
+	}
+	// A fork not archived, which only its reach keeps from the forks.
+	e.exec(`UPDATE repositories SET fork = true WHERE name = 'wa/two'`)
+	if got := list("?type=forks"); got != "" {
+		t.Errorf("unreachable: repos?type=forks = %q, want none", got)
 	}
 }
 
