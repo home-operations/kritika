@@ -1,5 +1,58 @@
 # Changelog
 
+## [0.0.132](https://github.com/home-operations/kritika/compare/0.0.131...0.0.132) (2026-12-07)
+
+
+### Bug Fixes
+
+* **forgejo:** judge the merge base by commit SHA and bound each question ([#1653](https://github.com/home-operations/kritika/issues/1653)) ([125789b](https://github.com/home-operations/kritika/commit/125789b8db5ec0fe5270c28de6242debaa101e86))
+* **forgejo:** wait for the pushed head's merge base before a review ([#1643](https://github.com/home-operations/kritika/issues/1643)) ([c56d036](https://github.com/home-operations/kritika/commit/c56d0361cd95e702cda19f6fce0a83c9d73da95c))
+* **repositories:** list the repositories no longer reached apart from the rest ([#1654](https://github.com/home-operations/kritika/issues/1654)) ([d163090](https://github.com/home-operations/kritika/commit/d1630903d3c83449aefd24a02b33eb20719d7fea))
+
+
+### Miscellaneous Chores
+
+* **github-action:** update action docker/github-builder (v1.20.0 → v1.21.0) ([#1632](https://github.com/home-operations/kritika/issues/1632)) ([324dccd](https://github.com/home-operations/kritika/commit/324dccd93281380ae0b1a469aaf6cddf976f023b))
+* **github-action:** update action jdx/mise-action (v5.4.0 → v5.5.0) ([#1637](https://github.com/home-operations/kritika/issues/1637)) ([d57bde2](https://github.com/home-operations/kritika/commit/d57bde20cf124cf8ec9d2bf1fbf3c89a2559e54a))
+* **github-release:** update release cli/cli (v2.106.0 → v2.106.1) ([#1627](https://github.com/home-operations/kritika/issues/1627)) ([9360b82](https://github.com/home-operations/kritika/commit/9360b82c61f1c2fe94062975e93f3bba1dd5670f))
+* **github-release:** update release home-operations/flate (v0.8.1 → v0.8.2) ([#1613](https://github.com/home-operations/kritika/issues/1613)) ([af2a8e1](https://github.com/home-operations/kritika/commit/af2a8e1f0559b5f05575558a8407ff0de0ed8e67))
+* **go:** update module github.com/anthropics/anthropic-sdk-go/v2 (v2.17.0 → v2.18.0) ([#1623](https://github.com/home-operations/kritika/issues/1623)) ([0f89365](https://github.com/home-operations/kritika/commit/0f89365f50396a5ab03e6387f8baba0ff4c73598))
+* **go:** update module github.com/coreos/go-oidc/v3 (v3.21.0 → v3.22.0) ([#1624](https://github.com/home-operations/kritika/issues/1624)) ([63d9f2c](https://github.com/home-operations/kritika/commit/63d9f2c376b381e186d04853a8dc32128314b340))
+* **go:** update module github.com/go-git/go-git/v6 (v6.0.0-beta.1 → v6.0.0-beta.2) ([#1609](https://github.com/home-operations/kritika/issues/1609)) ([d1df8db](https://github.com/home-operations/kritika/commit/d1df8db3a3babc5dc1c98b6d5ff714947af5ec08))
+* **go:** update module github.com/gookit/validate/v2 (v2.0.4 → v2.0.5) ([#1628](https://github.com/home-operations/kritika/issues/1628)) ([c0d906d](https://github.com/home-operations/kritika/commit/c0d906d493ab4d89b99850bc082f6000bce32bd2))
+* **go:** update module github.com/modelcontextprotocol/go-sdk (v1.9.0 → v1.9.1) ([#1652](https://github.com/home-operations/kritika/issues/1652)) ([7b06243](https://github.com/home-operations/kritika/commit/7b062434390d5137389377e2ea22664e04bfa063))
+* **go:** update module github.com/openai/openai-go/v3 (v3.109.0 → v3.111.0) ([#1611](https://github.com/home-operations/kritika/issues/1611)) ([d14c7b1](https://github.com/home-operations/kritika/commit/d14c7b1cf32e1545ab1e53c33b54f4d90bba8de3))
+* **go:** update module github.com/openai/openai-go/v3 to v4 ([#1620](https://github.com/home-operations/kritika/issues/1620)) ([88606c0](https://github.com/home-operations/kritika/commit/88606c08f9d22df738ddd9f814ac92f8f4c22017))
+* **go:** update module github.com/openai/openai-go/v4 (v4.1.0 → v4.2.0) ([#1638](https://github.com/home-operations/kritika/issues/1638)) ([fac7597](https://github.com/home-operations/kritika/commit/fac759716f0562dfa708e904d1a202b6ee9e964c))
+* **go:** update module github.com/openai/openai-go/v4 (v4.2.0 → v4.3.0) ([#1642](https://github.com/home-operations/kritika/issues/1642)) ([1e964e4](https://github.com/home-operations/kritika/commit/1e964e4b49390f8318e3648ab8978d29aa73ce17))
+* **go:** update module gitlab.com/gitlab-org/api/client-go/v3 (v3.59.0 → v3.60.0) ([#1616](https://github.com/home-operations/kritika/issues/1616)) ([a99863d](https://github.com/home-operations/kritika/commit/a99863d89409e314523b97e6153928a037f32ae7))
+* **go:** update module gitlab.com/gitlab-org/api/client-go/v3 (v3.60.0 → v3.61.0) ([#1629](https://github.com/home-operations/kritika/issues/1629)) ([ac6cee5](https://github.com/home-operations/kritika/commit/ac6cee544874e76eaf789ae8eb87e321c1317bd1))
+* **go:** update module gitlab.com/gitlab-org/api/client-go/v3 (v3.61.0 → v3.61.1) ([#1634](https://github.com/home-operations/kritika/issues/1634)) ([38bdd5f](https://github.com/home-operations/kritika/commit/38bdd5f65674232ae74d6dddf18856b12e6d9bf7))
+* **go:** update module gitlab.com/gitlab-org/api/client-go/v3 (v3.61.1 → v3.62.0) ([#1648](https://github.com/home-operations/kritika/issues/1648)) ([4332784](https://github.com/home-operations/kritika/commit/4332784c53d09abc58fd18a6c87b46f410d7c679))
+* **go:** update module golang.org/x/crypto (v0.59.0 → v0.60.0) ([#1639](https://github.com/home-operations/kritika/issues/1639)) ([7d9d84d](https://github.com/home-operations/kritika/commit/7d9d84dd99c6489a1255030dafdc6840250ff3d9))
+* **mise:** update tool github:oxc-project/oxc (0.80.0 → 0.81.0) ([#1625](https://github.com/home-operations/kritika/issues/1625)) ([9e21d24](https://github.com/home-operations/kritika/commit/9e21d24aed2640da53a2018cd2dc86dc35c79e11))
+* **mise:** update tool helm-docs (1.14.2 → 1.15.0) ([#1630](https://github.com/home-operations/kritika/issues/1630)) ([74b2589](https://github.com/home-operations/kritika/commit/74b25893662be5a23665487488060a9e8876bbc8))
+* **mise:** update tool helm-docs (1.15.0 → 1.15.1) ([#1633](https://github.com/home-operations/kritika/issues/1633)) ([8d52845](https://github.com/home-operations/kritika/commit/8d52845533976e87916292f796d39ae11c8a2092))
+* **mise:** update tool node (26.13.1 → v26.14.0) ([#1617](https://github.com/home-operations/kritika/issues/1617)) ([1b95489](https://github.com/home-operations/kritika/commit/1b954899c27aa3d70664b34db5534cdccb279842))
+* **mise:** update tool pnpm (12.24.0 → 12.25.1) ([#1618](https://github.com/home-operations/kritika/issues/1618)) ([eb5e977](https://github.com/home-operations/kritika/commit/eb5e977b623cca6a5b5958f414f42225f78d91da))
+* **mise:** update tool pnpm (12.25.1 → 12.26.0) ([#1640](https://github.com/home-operations/kritika/issues/1640)) ([a5a3987](https://github.com/home-operations/kritika/commit/a5a39878a31635dcec43399790ecc433789bb0fc))
+* **mise:** update tool shellcheck (0.11.0 → 0.12.0) ([#1645](https://github.com/home-operations/kritika/issues/1645)) ([b0c2e46](https://github.com/home-operations/kritika/commit/b0c2e46f26f4f3983c1cea69c175e4e30427f800))
+* **npm:** update dependency @playwright/test (1.65.1 → 1.65.2) ([#1614](https://github.com/home-operations/kritika/issues/1614)) ([b9a42e7](https://github.com/home-operations/kritika/commit/b9a42e7614dd86226d77a6affe9a9a0d5facb603))
+* **npm:** update dependency @sveltejs/vite-plugin-svelte (7.3.2 → 7.3.3) ([#1631](https://github.com/home-operations/kritika/issues/1631)) ([65f10a1](https://github.com/home-operations/kritika/commit/65f10a19784658e7fa293deb11feecc3016dc68e))
+* **npm:** update dependency astro (7.4.13 → 7.4.14) ([#1615](https://github.com/home-operations/kritika/issues/1615)) ([47e45d1](https://github.com/home-operations/kritika/commit/47e45d12b6cc0c0779d9dabba3a9229d1919e7e9))
+* **npm:** update dependency bits-ui (2.22.0 → 2.23.0) ([#1644](https://github.com/home-operations/kritika/issues/1644)) ([37df017](https://github.com/home-operations/kritika/commit/37df017230f2184a733e262495fac2d3aaccb313))
+* **npm:** update dependency bits-ui (2.23.0 → 2.24.0) ([#1647](https://github.com/home-operations/kritika/issues/1647)) ([f570a6f](https://github.com/home-operations/kritika/commit/f570a6f0e909e8cd5348b5a8e3a2ae2a48545fb3))
+* **npm:** update dependency layerchart (2.14.0 → 2.15.0) ([#1619](https://github.com/home-operations/kritika/issues/1619)) ([166bc88](https://github.com/home-operations/kritika/commit/166bc88f0234eaa91d1cddfe1d5f73b7c3189cfb))
+* **npm:** update dependency layerchart (2.15.0 → 2.16.0) ([#1635](https://github.com/home-operations/kritika/issues/1635)) ([479a5c7](https://github.com/home-operations/kritika/commit/479a5c7c6f39b82475fd198902e59d8376d85e15))
+* **npm:** update dependency svelte (5.59.2 → 5.60.0) ([#1626](https://github.com/home-operations/kritika/issues/1626)) ([1f0b06c](https://github.com/home-operations/kritika/commit/1f0b06cc6b111262092c578fa26253054ef5a988))
+* **npm:** update dependency svelte (5.60.0 → 5.60.1) ([#1636](https://github.com/home-operations/kritika/issues/1636)) ([fe8a7bf](https://github.com/home-operations/kritika/commit/fe8a7bf161aebc2beb3ad61a1c3ffa2343654c9c))
+* **npm:** update dependency svelte (5.60.1 → 5.60.2) ([#1641](https://github.com/home-operations/kritika/issues/1641)) ([ad0285d](https://github.com/home-operations/kritika/commit/ad0285d0d1d608bcea6ffe1089da5ab72ce969b8))
+* **npm:** update dependency svelte-check (4.7.8 → 4.7.9) ([#1610](https://github.com/home-operations/kritika/issues/1610)) ([d1faeeb](https://github.com/home-operations/kritika/commit/d1faeeb501c573e825d64a5826bc034f7840c750))
+* **npm:** update dependency vite (8.4.0 → 8.4.1) ([#1621](https://github.com/home-operations/kritika/issues/1621)) ([14a36ac](https://github.com/home-operations/kritika/commit/14a36acaace258dc7c0becf17e319a40997923c6))
+* **npm:** update fontsource monorepo (5.3.0 → 5.3.1) ([#1650](https://github.com/home-operations/kritika/issues/1650)) ([9a9376d](https://github.com/home-operations/kritika/commit/9a9376d9f25445a392af6d208520c7011ee689b2))
+* **npm:** update tanstack-query monorepo (6.4.7 → 6.4.8) ([#1646](https://github.com/home-operations/kritika/issues/1646)) ([155a8fb](https://github.com/home-operations/kritika/commit/155a8fbefcb4f0eb9776396cae16f4b6d6dce030))
+* **npm:** update tanstack-query monorepo (6.4.8 → 6.4.9) ([#1651](https://github.com/home-operations/kritika/issues/1651)) ([cffd4f6](https://github.com/home-operations/kritika/commit/cffd4f668e99291e903b5259272f7501926c7c84))
+
 ## [0.0.131](https://github.com/home-operations/kritika/compare/0.0.130...0.0.131) (2026-12-01)
 
 
