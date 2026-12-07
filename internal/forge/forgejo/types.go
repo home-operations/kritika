@@ -79,6 +79,14 @@ type commit struct {
 	} `json:"commit"`
 }
 
+// listedCommit is a commit as a listing of commits gives it.
+type listedCommit struct {
+	SHA     string `json:"sha"`
+	Parents []struct {
+		SHA string `json:"sha"`
+	} `json:"parents"`
+}
+
 // issue is GET /issues/{index}. pull_request is set when it is a pull
 // request, which Forgejo files among the issues.
 type issue struct {

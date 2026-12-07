@@ -366,7 +366,8 @@ func (c *Client) pullAt(ctx context.Context, owner, repo string, number int, bas
 
 // MergeBase implements forge.Client from the pull request, which reports the
 // merge base that Forgejo computed against its base branch, when head is
-// still its head. base goes unused.
+// still its head. Forgejo computes it some time after a push (see
+// MergeBaseSettled). base goes unused.
 func (c *Client) MergeBase(ctx context.Context, owner, repo string, number int, _, head string) (string, error) {
 	pr, err := c.pullAt(ctx, owner, repo, number, "", head)
 	if err != nil {
