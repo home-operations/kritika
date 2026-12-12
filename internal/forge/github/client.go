@@ -18,6 +18,8 @@ import (
 	gh "github.com/google/go-github/v93/github"
 
 	"github.com/home-operations/kritika/internal/forge"
+	"github.com/home-operations/kritika/internal/review"
+	"github.com/home-operations/kritika/internal/textcut"
 	"github.com/home-operations/kritika/internal/tuning"
 	"github.com/home-operations/kritika/internal/webhook"
 )
@@ -220,6 +222,34 @@ func (c *Client) Issue(ctx context.Context, owner, repo string, number int) (for
 	}, nil
 }
 
+// ReviewChecks reads one page of the latest runs using the controller's
+// installation token. A commit can belong to more than one pull request.
+// Omit runs GitHub does not explicitly associate with this one at this head.
+func (c *Client) ReviewChecks(ctx context.Context, owner, repo string, number int, head string) ([]review.CheckRun, error) {
+	ok, err := c.tokens.canReadChecks(ctx)
+	if err != nil || !ok {
+		return nil, err
+	}
+	opts := &gh.ListCheckRunsOptions{PerPage: perPage}
+	runs, _, err := c.api.Checks.ListCheckRunsForRef(ctx, owner, repo, head, opts)
+	if err != nil {
+		return nil, fmt.Errorf("github: check runs for %s/%s#%d: %w", owner, repo, number, err)
+	}
+	var checks []review.CheckRun
+	for _, run := range runs.CheckRuns {
+		if run.GetHeadSHA() != head || !slices.ContainsFunc(run.PullRequests, func(pr *gh.PullRequest) bool {
+			return pr.GetNumber() == number && pr.GetHead().GetSHA() == head
+		}) {
+			continue
+		}
+		checks = append(checks, review.CheckRun{
+			App: run.GetApp().GetSlug(), Name: textcut.Prefix(run.GetName(), tuning.Get().Review.OneLineBytes),
+			Status: run.GetStatus(), Conclusion: run.GetConclusion(),
+		})
+	}
+	return checks, nil
+}
+
 // StackBelow implements forge.Client. A GitHub Enterprise Server without
 // stacked pull requests has no such endpoint and answers 404, which is no
 // stack.
@@ -312,15 +342,15 @@ func (c *Client) CreateReview(
 		}
 		req.Comments = append(req.Comments, c)
 	}
-	review, _, err := c.api.PullRequests.CreateReview(ctx, owner, repo, number, req)
+	posted, _, err := c.api.PullRequests.CreateReview(ctx, owner, repo, number, req)
 	if err != nil {
 		return nil, fmt.Errorf("github: review #%d: %w", number, err)
 	}
 	ids := make([]int64, len(comments))
 	page := &gh.ListOptions{PerPage: perPage}
-	for cm, err := range c.api.PullRequests.ListReviewCommentsIter(ctx, owner, repo, number, review.GetID(), page) {
+	for cm, err := range c.api.PullRequests.ListReviewCommentsIter(ctx, owner, repo, number, posted.GetID(), page) {
 		if err != nil {
-			return ids, fmt.Errorf("github: list the comments of review %d on #%d: %w", review.GetID(), number, err)
+			return ids, fmt.Errorf("github: list the comments of review %d on #%d: %w", posted.GetID(), number, err)
 		}
 		for i, sent := range comments {
 			if ids[i] == 0 && cm.GetPath() == sent.Path && cm.GetBody() == sent.Body {
