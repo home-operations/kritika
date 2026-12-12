@@ -57,9 +57,9 @@ func conversationOf(ctx context.Context, gatewayURL, token string) (*agent.Conve
 // worker let the run carry on and the gateway serves it. It does this when
 // all of these hold. This review's system prompt and tools match those of the
 // conversation, byte for byte, so that the provider's cache still holds it.
-// The conversation opened on the pull request's title, description, and
-// linked issues as they are now. It takes at most 1/Runner.CarryShare of the
-// run's budget.
+// The conversation opened on the pull request's title, description,
+// linked issues and check runs as they are now. It takes at most
+// 1/Runner.CarryShare of the run's budget.
 //
 // Otherwise, carryOn is prompt, which starts afresh with the last review's
 // findings and notes. tools are every tool the agent is offered.
@@ -75,13 +75,14 @@ func carryOn(
 	budget := review.UserBudget(prompt.system, p.Agent.MaxPromptTokens)
 	pr := p.Prompt.PullRequest
 	brief := review.Input{Number: pr.Number, Title: pr.Title, BaseRef: pr.BaseRef, DefaultBranch: p.Prompt.DefaultBranch,
-		BaseOf: p.Prompt.BaseOf, Below: p.Prompt.Below, Body: pr.Body, Issues: p.Prompt.Issues, BudgetTokens: budget}
+		BaseOf: p.Prompt.BaseOf, Below: p.Prompt.Below, Body: pr.Body, Issues: p.Prompt.Issues,
+		Checks: p.Prompt.Checks, BudgetTokens: budget}
 	var why string
 	switch {
 	case !(agent.Run{System: prompt.system, Tools: tools, Submit: prompt.submit}).Carries(c):
 		why = "its system prompt or tools differ from this review's"
 	case len(c.Messages) == 0 || !review.SameBrief(c.Messages[0].Text, brief):
-		why = "the pull request's title, base branch, description or linked issues changed"
+		why = "the pull request's title, base branch, description, linked issues or check runs changed"
 	case c.Tokens > agentLimits(p.Agent).MaxTokens/int64(tuning.Get().Runner.CarryShare):
 		why = "too large for the run's budget"
 	}

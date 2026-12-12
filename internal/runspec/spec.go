@@ -160,6 +160,8 @@ type Prompt struct {
 	// Issues are the issues the pull request says it closes or works on,
 	// as the worker read them from the forge and from Linear.
 	Issues []review.Issue `json:"issues,omitempty"`
+	// Checks is a snapshot for the reviewed head, taken by the worker.
+	Checks []review.CheckRun `json:"checks,omitempty"`
 	// Context names the files that explain the code, which the agent is
 	// pointed at to read for itself.
 	Context []configfile.ContextFile `json:"context,omitempty"`
