@@ -35,13 +35,13 @@ manifests on this page need CNPG 1.31 or later.
 ## The cluster
 
 CNPG's own `standard` image ships pgvector. VectorChord mounts into it from
-the
-[`ghcr.io/home-operations/vchord`](https://github.com/home-operations/containers/tree/main/apps/vchord)
-image as an
+the `ghcr.io/pgsty/cnpg/vchord` image as an
 [image volume extension](https://cloudnative-pg.io/docs/1.31/imagevolume_extensions/).
-That image packages the releases of [pgsty/vchord](https://github.com/pgsty/vchord),
+pgsty publishes that image from [pgsty/vchord](https://github.com/pgsty/vchord),
 a maintained fork of VectorChord under AGPL-3.0-only. TensorChord's own
 releases stop at 1.1.1.
+The image tag is the VectorChord version and the Postgres major (`1.5.0-19`).
+Its major must be the major of the Cluster's `imageName`.
 The two-instance example favors availability when its standby is unavailable.
 While synchronous replication is active and commits use
 `synchronous_commit=on`, acknowledgement waits for the standby to flush WAL
@@ -64,13 +64,7 @@ spec:
     extensions:
       - name: vchord
         image:
-          reference: ghcr.io/home-operations/vchord:1.5.0
-        # The image keeps Debian's paths rather than CNPG's default
-        # /extensions/vchord/lib and /extensions/vchord/share.
-        dynamic_library_path:
-          - /usr/lib/postgresql/19/lib/
-        extension_control_path:
-          - /usr/share/postgresql/19/
+          reference: ghcr.io/pgsty/cnpg/vchord:1.5.0-19
     shared_preload_libraries:
       - vchord
     # Wait for the healthy standby; allow writes without it when unavailable.
@@ -121,7 +115,8 @@ spec:
 A `Database` resource creates the extensions. The operator runs it as
 superuser, so the owner never needs that privilege. The `version` of
 `vchord` is the version CNPG installs. When that value changes, CNPG updates
-the extension to the new version, so move it with the `vchord` image tag.
+the extension to the new version, so move it with the VectorChord version of
+the image tag.
 
 CNPG revokes `CONNECT` from `PUBLIC` on a database that it creates. The
 `Database` grants `CONNECT` to the application role
@@ -155,7 +150,7 @@ spec:
 ### Upgrading VectorChord
 
 If the Cluster runs Postgres 18.6 or earlier, change its `imageName` to 18.7
-or later before you change the VectorChord image to 1.5.0. Postgres 18.6
+or later before you change the VectorChord image to `1.5.0-18`. Postgres 18.6
 cannot load the 1.5.0 library and does not start. It logs
 `undefined symbol: heap_datum_check`.
 

@@ -16,5 +16,11 @@
       matchUpdateTypes: ["major"],
       enabled: false,
     },
+    {
+      description: "The VectorChord pins hold the version without the Postgres major suffix of the pgsty tags (1.5.0-19)",
+      matchDatasources: ["docker"],
+      matchPackageNames: ["ghcr.io/pgsty/cnpg/vchord"],
+      extractVersion: "^(?<version>\\d+\\.\\d+\\.\\d+)-\\d+$",
+    },
   ],
 }
