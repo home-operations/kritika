@@ -23,8 +23,10 @@ cd "$REPO_ROOT"
 CNPG_VERSION=v1.31.0
 # renovate: datasource=docker depName=ghcr.io/cloudnative-pg/postgresql
 POSTGRES_TAG=19.0-standard-bookworm
-# renovate: datasource=docker depName=ghcr.io/home-operations/vchord
-VCHORD_TAG=1.5.0
+# The VectorChord version. The extension image's tag adds the Postgres major
+# (1.5.0-19).
+# renovate: datasource=docker depName=ghcr.io/pgsty/cnpg/vchord
+VCHORD_VERSION=1.5.0
 
 cluster="${KRITIKA_SMOKE_CLUSTER:-kritika-smoke}"
 image="${KRITIKA_SMOKE_IMAGE:-ghcr.io/home-operations/kritika:smoke}"
@@ -134,11 +136,7 @@ spec:
     extensions:
       - name: vchord
         image:
-          reference: ghcr.io/home-operations/vchord:${VCHORD_TAG}
-        dynamic_library_path:
-          - /usr/lib/postgresql/${POSTGRES_TAG%%.*}/lib/
-        extension_control_path:
-          - /usr/share/postgresql/${POSTGRES_TAG%%.*}/
+          reference: ghcr.io/pgsty/cnpg/vchord:${VCHORD_VERSION}-${POSTGRES_TAG%%.*}
     shared_preload_libraries:
       - vchord
   storage:
@@ -167,7 +165,7 @@ spec:
     - name: vector
       ensure: present
     - name: vchord
-      version: "${VCHORD_TAG}"
+      version: "${VCHORD_VERSION}"
       ensure: present
 ---
 apiVersion: postgresql.cnpg.io/v1
