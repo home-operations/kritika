@@ -4,8 +4,9 @@ title: Postgres with CloudNativePG
 
 kritika keeps everything it knows in one Postgres database: reviews, findings,
 the job queue, transcripts and the similar-code index. The chart supports that
-database as a [CloudNativePG](https://cloudnative-pg.io/docs/1.30/) (CNPG)
-cluster in the same Kubernetes cluster, which this page sets up.
+database as a [CloudNativePG](https://cloudnative-pg.io/docs/1.31/) (CNPG)
+cluster in the same Kubernetes cluster, which this page sets up. The
+manifests on this page need CNPG 1.31 or later.
 
 ## What kritika needs
 
@@ -37,7 +38,7 @@ CNPG's own `standard` image ships pgvector. VectorChord mounts into it from
 the
 [`ghcr.io/home-operations/vchord`](https://github.com/home-operations/containers/tree/main/apps/vchord)
 image as an
-[image volume extension](https://cloudnative-pg.io/docs/1.30/imagevolume_extensions/).
+[image volume extension](https://cloudnative-pg.io/docs/1.31/imagevolume_extensions/).
 That image packages the releases of [pgsty/vchord](https://github.com/pgsty/vchord),
 a maintained fork of VectorChord under AGPL-3.0-only. TensorChord's own
 releases stop at 1.1.1.
@@ -107,7 +108,7 @@ spec:
   and blocks commits without enough standbys. Neither replaces backups or
   protects against losing all copies. Choose this policy based on recovery
   objectives. See
-  [CNPG's durability tradeoff](https://cloudnative-pg.io/docs/1.30/replication/).
+  [CNPG's durability tradeoff](https://cloudnative-pg.io/docs/1.31/replication/).
 - `primaryUpdateMethod: switchover` rejects an update that changes the image
   and the Postgres parameters at once. Apply them one at a time.
 - `podAntiAffinityType: required` keeps the two instances on different nodes.
@@ -120,7 +121,14 @@ spec:
 A `Database` resource creates the extensions. The operator runs it as
 superuser, so the owner never needs that privilege. The `version` of
 `vchord` is the version CNPG installs. When that value changes, CNPG updates
-the extension to the new version, so move it with the `vchord` image tag:
+the extension to the new version, so move it with the `vchord` image tag.
+
+CNPG revokes `CONNECT` from `PUBLIC` on a database that it creates. The
+`Database` grants `CONNECT` to the application role
+([database privileges](https://cloudnative-pg.io/docs/1.31/declarative_database_management/)).
+kritika's migrations cannot grant it: kritika connects as the application role
+before it runs them. On a database that an operator older than 1.31 created,
+`PUBLIC` keeps `CONNECT` and the grant changes nothing.
 
 ```yaml
 apiVersion: postgresql.cnpg.io/v1
@@ -132,6 +140,10 @@ spec:
     name: kritika-postgres
   name: kritika
   owner: kritika
+  permissions:
+    connect:
+      - name: kritika_app
+        type: grant
   extensions:
     - name: vector
       ensure: present
@@ -174,8 +186,11 @@ REINDEX INDEX CONCURRENTLY index_chunks_embedding_idx;
 
 The application role is a `DatabaseRole` resource, which CNPG
 recommends over the Cluster's `managed.roles`
-([declarative role management](https://cloudnative-pg.io/docs/1.30/declarative_role_management/)).
-kritika's migrations grant it what it needs:
+([declarative role management](https://cloudnative-pg.io/docs/1.31/declarative_role_management/)).
+kritika's migrations grant it the rest. The
+`password` stanza reads the same Secret as `passwordSecret`, which CNPG 1.31
+deprecates on a `DatabaseRole`. CNPG does not let you remove the stanza after
+you set it:
 
 ```yaml
 apiVersion: postgresql.cnpg.io/v1
@@ -187,8 +202,9 @@ spec:
     name: kritika-postgres
   name: kritika_app
   login: true
-  passwordSecret:
-    name: kritika-postgres-app
+  password:
+    mode: secret
+    secret: kritika-postgres-app
   # Deleting this resource leaves the role, so a running kritika keeps its
   # connections.
   databaseRoleReclaimPolicy: retain
@@ -236,7 +252,7 @@ database:
 ```
 
 If the role that the application URI logs in as is not `kritika_app`,
-`database.app.role` must name it.
+`database.app.role` and the `Database`'s `CONNECT` grant must name it.
 
 The chart's NetworkPolicies are on by default. With them, kritika serve
 reaches the Postgres port only where `networkPolicy.postgres` says the
@@ -309,7 +325,7 @@ back.
 
 Prometheus scrapes CNPG's metrics through a `PodMonitor`. CNPG deprecates the
 Cluster's `monitoring.enablePodMonitor` in favor of one you create
-([monitoring](https://cloudnative-pg.io/docs/1.30/monitoring/)):
+([monitoring](https://cloudnative-pg.io/docs/1.31/monitoring/)):
 
 ```yaml
 apiVersion: monitoring.coreos.com/v1
@@ -368,7 +384,7 @@ Replicas start working jobs once every migration is applied.
 
 CNPG's disruption budget for the primary allows no eviction, so draining the
 primary's node waits until the primary moves. Switch over first, with the
-[`cnpg` kubectl plugin](https://cloudnative-pg.io/docs/1.30/kubectl-plugin/):
+[`cnpg` kubectl plugin](https://cloudnative-pg.io/docs/1.31/kubectl-plugin/):
 
 ```sh
 kubectl cnpg status kritika-postgres -n kritika
@@ -382,7 +398,7 @@ reviews, findings, dismissals, feedback, usage, the audit log and queued jobs
 exist in the database. Embedding checkpoints and staging save repeated work,
 but they are also database state. Losing them can repeat paid embedding
 calls. CNPG backs a cluster up two ways
-([backups](https://cloudnative-pg.io/docs/1.30/backup/)).
+([backups](https://cloudnative-pg.io/docs/1.31/backup/)).
 
 The first way is object storage through the
 [Barman Cloud plugin](https://cloudnative-pg.io/plugin-barman-cloud/),
@@ -390,7 +406,7 @@ which also archives WAL for point-in-time recovery. The Cluster's native
 `barmanObjectStore` does the same but is deprecated since CNPG 1.26.
 
 The second way is volume snapshots through the storage class's CSI driver
-([volume snapshots](https://cloudnative-pg.io/docs/1.30/appendixes/backup_volumesnapshot/)),
+([volume snapshots](https://cloudnative-pg.io/docs/1.31/appendixes/backup_volumesnapshot/)),
 with `backup.volumeSnapshot` on the Cluster and a `ScheduledBackup`. They
 stay in the same storage system, and point-in-time recovery still needs a
 WAL archive in object storage.
@@ -399,7 +415,7 @@ A replica is not a backup: it copies a mistake as fast as anything else.
 
 Backups hold the roles but not their Secrets. A restored cluster's roles
 keep the passwords they had when the backup was taken
-([recovery](https://cloudnative-pg.io/docs/1.30/recovery/)). Name the owner's
+([recovery](https://cloudnative-pg.io/docs/1.31/recovery/)). Name the owner's
 Secret in `bootstrap.recovery`, with `database: kritika` and `owner: kritika`.
 Once recovery completes, CNPG sets the owner's password from it. The
 `DatabaseRole`s apply the passwords from their own Secrets the same way.
@@ -442,7 +458,7 @@ Before claiming recoverability:
    failure domain. Make sure that they work, and that retention is sufficient
    for the intended recovery window. Inspect actual objects, recent backup
    results and archive failures, not just the presence of an archive hook. See
-   [CNPG backup requirements](https://cloudnative-pg.io/docs/1.30/backup/).
+   [CNPG backup requirements](https://cloudnative-pg.io/docs/1.31/backup/).
 3. Restore a selected recovery point into an isolated cluster. Record the
    last recovered transaction and the measured recovery time. Make sure that
    reviews, findings/dismissals, usage and queue rows are correct. Test
@@ -453,7 +469,7 @@ Before claiming recoverability:
 4. Record the tested backup, recovery target, WAL coverage, result and remaining
    gaps. When appropriate, rebuild vector indexes. Do not substitute an index
    rebuild for recovery of durable application records. See
-   [CNPG recovery procedures](https://cloudnative-pg.io/docs/1.30/recovery/).
+   [CNPG recovery procedures](https://cloudnative-pg.io/docs/1.31/recovery/).
 
 The inspection did not perform failover, restore, or replication-policy changes.
 Those are separate operational work after recovery objectives are agreed.

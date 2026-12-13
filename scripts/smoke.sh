@@ -20,7 +20,7 @@ REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$REPO_ROOT"
 
 # renovate: datasource=github-releases depName=cloudnative-pg/cloudnative-pg
-CNPG_VERSION=v1.30.2
+CNPG_VERSION=v1.31.0
 # renovate: datasource=docker depName=ghcr.io/cloudnative-pg/postgresql
 POSTGRES_TAG=19.0-standard-bookworm
 # renovate: datasource=docker depName=ghcr.io/home-operations/vchord
@@ -43,7 +43,7 @@ diagnose() {
   echo "--- postgres"
   kubectl -n "$ns" get cluster,database,databaserole -o wide || true
   kubectl -n "$ns" describe cluster kritika-postgres || true
-  kubectl -n "$ns" logs -l cnpg.io/cluster=kritika-postgres --tail=100 || true
+  kubectl -n "$ns" logs -l cnpg.io/cluster=kritika-postgres --all-containers --ignore-errors --prefix --tail=100 || true
   echo "--- cnpg operator"
   kubectl -n cnpg-system logs deployment/cnpg-controller-manager --tail=100 || true
 }
@@ -74,7 +74,7 @@ if [ -z "${KRITIKA_SMOKE_IMAGE:-}" ]; then
     -t "$image" .
 fi
 
-if ! kind get clusters 2>/dev/null | grep -qx "$cluster"; then
+if ! grep -qx "$cluster" < <(kind get clusters 2>/dev/null); then
   log "creating kind cluster $cluster"
   kind create cluster --name "$cluster" --wait 2m
 else
@@ -159,6 +159,10 @@ spec:
     name: kritika-postgres
   name: kritika
   owner: kritika
+  permissions:
+    connect:
+      - name: kritika_app
+        type: grant
   extensions:
     - name: vector
       ensure: present
@@ -175,8 +179,9 @@ spec:
     name: kritika-postgres
   name: kritika_app
   login: true
-  passwordSecret:
-    name: kritika-postgres-app
+  password:
+    mode: secret
+    secret: kritika-postgres-app
 MANIFEST
 kubectl -n "$ns" wait cluster/kritika-postgres --for=condition=Ready --timeout=5m
 kubectl -n "$ns" wait database/kritika databaserole/kritika-app \
@@ -238,7 +243,7 @@ refused() { # what, then the kubectl arguments
     echo "kritika serve was let create $what: $out"
     exit 1
   fi
-  echo "$out" | grep -q ValidatingAdmissionPolicy || { echo "$what was refused, but not by the runner admission: $out"; exit 1; }
+  grep -q ValidatingAdmissionPolicy <<<"$out" || { echo "$what was refused, but not by the runner admission: $out"; exit 1; }
 }
 refused "a Job that is not a runner's" create job not-a-runner --image=busybox:1.37
 refused "a Secret that is not a run's" create secret generic not-a-run --from-literal=x=y
