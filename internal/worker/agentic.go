@@ -26,6 +26,27 @@ import (
 	"github.com/home-operations/kritika/internal/tuning"
 )
 
+// checkReader is optional. Only GitHub supplies check runs.
+type checkReader interface {
+	ReviewChecks(ctx context.Context, owner, repo string, number int, head string) ([]review.CheckRun, error)
+}
+
+func reviewChecks(ctx context.Context, client forge.Client, pr *pullRequest, logger *slog.Logger) []review.CheckRun {
+	reader, ok := client.(checkReader)
+	if !ok || pr.fork {
+		return nil
+	}
+	owner, repo := pr.ownerRepo()
+	ctx, cancel := context.WithTimeout(ctx, tuning.Get().GitHub.ResponseHeaderTimeout)
+	defer cancel()
+	checks, err := reader.ReviewChecks(ctx, owner, repo, pr.number, pr.headSHA)
+	if err != nil {
+		logger.Warn("check runs not read", "error", err)
+		return nil
+	}
+	return checks
+}
+
 // agentDeadline bounds a review's runner Job: the account's runner deadline,
 // unless the agent's timeout plus the fetch headroom needs longer.
 func agentDeadline(runnerDeadline, agentTimeout time.Duration) time.Duration {
@@ -354,6 +375,7 @@ func (w *Review) agentPrompt(
 		p.Issues, notes = append(p.Issues, issues...), append(notes, more...)
 	}
 	p.Below = stackBelow(ctx, client, pr, logger)
+	p.Checks = reviewChecks(ctx, client, pr, logger)
 	p.Trim()
 	return p, notes, nil
 }

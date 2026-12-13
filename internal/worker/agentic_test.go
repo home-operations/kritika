@@ -3,12 +3,14 @@ package worker
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"testing"
 	"time"
 
 	"github.com/home-operations/kritika/internal/agent"
 	"github.com/home-operations/kritika/internal/executor"
 	"github.com/home-operations/kritika/internal/forge"
+	"github.com/home-operations/kritika/internal/review"
 	"github.com/home-operations/kritika/internal/store"
 	"github.com/home-operations/kritika/internal/tuning"
 )
@@ -173,5 +175,41 @@ func TestPartsTimeout(t *testing.T) {
 		if got := partsTimeout(tt.size.rounds(), tt.timeout); got != tt.want {
 			t.Fatalf("%+v at %s each = %s, want %s", tt.size, tt.timeout, got, tt.want)
 		}
+	}
+}
+
+type checksClient struct {
+	forge.Client
+	called bool
+	err    error
+}
+
+func (c *checksClient) ReviewChecks(_ context.Context, owner, repo string, number int, head string) ([]review.CheckRun, error) {
+	c.called = true
+	if owner != "o" || repo != "r" || number != 7 || head != "abc" {
+		return nil, errors.New("wrong pull request")
+	}
+	return []review.CheckRun{{Name: "build"}}, c.err
+}
+
+func TestReviewChecks(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		fork bool
+		err  error
+		want int
+	}{
+		{"same repository", false, nil, 1},
+		{"fork", true, nil, 0},
+		{"lookup failed", false, errors.New("unavailable"), 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			client := &checksClient{err: tc.err}
+			pr := &pullRequest{repository: "o/r", number: 7, headSHA: "abc", fork: tc.fork}
+			got := reviewChecks(t.Context(), client, pr, slog.Default())
+			if client.called == tc.fork || len(got) != tc.want {
+				t.Fatalf("called = %t, checks = %v", client.called, got)
+			}
+		})
 	}
 }

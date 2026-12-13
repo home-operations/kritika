@@ -432,6 +432,8 @@ type InstallationTokens struct {
 	// contentsReadOnly is whether the cached token was minted without
 	// write access to repository contents.
 	contentsReadOnly bool
+	// The controller can read check runs only when the installation grants it.
+	checksRead bool
 }
 
 // Token returns a valid installation token. It mints one if needed.
@@ -447,6 +449,8 @@ func (t *InstallationTokens) Token(ctx context.Context) (string, error) {
 	}
 	t.tok, t.exp = it.GetToken(), it.GetExpiresAt().Time
 	t.contentsReadOnly = it.Permissions != nil && it.Permissions.GetContents() != "write"
+	checks := it.GetPermissions().GetChecks()
+	t.checksRead = checks == "read" || checks == "write"
 	return t.tok, nil
 }
 
@@ -460,6 +464,15 @@ func (t *InstallationTokens) CanWriteContents(ctx context.Context) (bool, error)
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	return !t.contentsReadOnly, nil
+}
+
+func (t *InstallationTokens) canReadChecks(ctx context.Context) (bool, error) {
+	if _, err := t.Token(ctx); err != nil {
+		return false, err
+	}
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return t.checksRead, nil
 }
 
 // ReadOnly mints a token that can only read repo's contents and metadata,

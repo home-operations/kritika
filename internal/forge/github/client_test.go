@@ -30,14 +30,14 @@ import (
 // caller free to install its own handler for the actual API request under
 // test. The token mint itself is answered directly here since callers do not
 // care about it.
-func newTestClient(t *testing.T, handler http.HandlerFunc) (*httptest.Server, *Client) {
+func newTestClient(t *testing.T, permission string, handler http.HandlerFunc) (*httptest.Server, *Client) {
 	t.Helper()
 	_, pemKey := testKeyPEM(t)
 	mux := http.NewServeMux()
 	mux.HandleFunc("/api/v3/app/installations/42/access_tokens", func(w http.ResponseWriter, r *http.Request) {
 		exp := time.Now().Add(time.Hour).UTC().Format(time.RFC3339)
 		w.Header().Set("Content-Type", "application/json")
-		_, _ = w.Write([]byte(`{"token":"ghs_test","expires_at":"` + exp + `"}`))
+		_, _ = fmt.Fprintf(w, `{"token":"ghs_test","expires_at":%q,"permissions":{"checks":%q}}`, exp, permission)
 	})
 	mux.HandleFunc("/", handler)
 	srv := httptest.NewServer(mux)
@@ -51,6 +51,41 @@ func newTestClient(t *testing.T, handler http.HandlerFunc) (*httptest.Server, *C
 		t.Fatal(err)
 	}
 	return srv, c
+}
+
+func TestReviewChecks(t *testing.T) {
+	for _, permission := range []string{"", "read", "write"} {
+		t.Run(cmp.Or(permission, "absent"), func(t *testing.T) {
+			srv, c := newTestClient(t, permission, func(w http.ResponseWriter, r *http.Request) {
+				if permission == "" || r.URL.Path != "/api/v3/repos/o/r/commits/abc/check-runs" {
+					t.Errorf("unexpected request %s", r.URL)
+				}
+				_, _ = io.WriteString(w, `{"check_runs":[
+					{"head_sha":"abc","pull_requests":[{"number":7,"head":{"sha":"abc"}}],"app":{"slug":"ci"},"name":"build","status":"completed","conclusion":"success"},
+					{"head_sha":"abc","pull_requests":[{"number":8,"head":{"sha":"abc"}}],"name":"another PR"},
+					{"head_sha":"abc","pull_requests":[],"name":"unassociated"},
+					{"head_sha":"old","pull_requests":[{"number":7,"head":{"sha":"abc"}}],"name":"another commit"},
+					{"head_sha":"abc","pull_requests":[{"number":7,"head":{"sha":"old"}}],"name":"another head"},
+					{"head_sha":"abc","pull_requests":[{"number":8,"head":{"sha":"abc"}},{"number":7,"head":{"sha":"abc"}}],"name":"test","status":"queued"}
+				]}`)
+			})
+			defer srv.Close()
+			got, err := c.ReviewChecks(t.Context(), "o", "r", 7, "abc")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if permission == "" {
+				if len(got) != 0 {
+					t.Fatalf("checks without permission: %v", got)
+				}
+				return
+			}
+			if len(got) != 2 || got[0].App != "ci" || got[0].Name != "build" ||
+				got[0].Conclusion != "success" || got[1].Name != "test" || got[1].Status != "queued" {
+				t.Fatalf("checks = %+v", got)
+			}
+		})
+	}
 }
 
 func TestFileURL(t *testing.T) {
@@ -107,7 +142,7 @@ func TestPermission(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			srv, c := newTestClient(t, respond(tc.body))
+			srv, c := newTestClient(t, "", respond(tc.body))
 			defer srv.Close()
 			got, err := c.Permission(t.Context(), "acme", "widgets", "alice")
 			if err != nil {
@@ -120,7 +155,7 @@ func TestPermission(t *testing.T) {
 	}
 
 	t.Run("unrecognized permission is an error", func(t *testing.T) {
-		srv, c := newTestClient(t, respond(`{"permission":"bogus"}`))
+		srv, c := newTestClient(t, "", respond(`{"permission":"bogus"}`))
 		defer srv.Close()
 		if _, err := c.Permission(t.Context(), "acme", "widgets", "alice"); err == nil {
 			t.Fatal("expected an error for an unrecognized permission string")

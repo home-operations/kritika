@@ -42,12 +42,20 @@ In your GitHub account or organization's **Developer settings**, create a GitHub
 | Metadata               | Read-only.                                                                                                      |
 | Pull requests          | Read and write.                                                                                                 |
 | Issues                 | Read-only. Read and write for reactions on pull requests and conversation comments.                             |
+| Checks                 | Read-only, optional. Show check results in reviews of pull requests from the same repository.                   |
 | Commit statuses        | Read and write.                                                                                                 |
 | Members (organization) | Read-only, only for GitHub sign-in that uses organization role mappings.                                        |
 
 Subscribe to **Pull request**, **Pull request review comment**,
 **Pull request review thread**, **Issue comment**, **Push** and **Repository**.
 Installation events arrive automatically.
+
+With **Checks** access, the controller reads the first page of check runs
+for the reviewed commit. It sends the runner only the app name, check name
+and result or current status of runs GitHub links to this pull request at
+that commit. The runner token gains no permissions. Reviews proceed without
+checks if the lookup fails. They neither wait for CI nor update when it
+finishes.
 
 Contents write access also permits pushing code. kritika pushes only to apply
 suggested fixes, where `review.apply` is on
