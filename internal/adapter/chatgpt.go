@@ -63,7 +63,11 @@ func (p *planTokens) Token(ctx context.Context) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	if !ok || s.SignedOut() || s.Credentials.AccessToken == "" {
+	if ok && s.SignedOut() {
+		return "", fmt.Errorf("%w: provider %s: OpenAI refused its refresh token with %s at %s; run kritika chatgpt login",
+			chatgpt.ErrSignedOut, p.key, s.SignedOutReason, s.SignedOutAt.UTC().Format(time.RFC3339))
+	}
+	if !ok || s.Credentials.AccessToken == "" {
 		return "", fmt.Errorf("%w: provider %s; run kritika chatgpt login", chatgpt.ErrSignedOut, p.key)
 	}
 	c := s.Credentials

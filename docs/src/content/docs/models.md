@@ -390,8 +390,11 @@ reads the current access token and reuses it for up to a minute, or until
 it is due for renewal. Only the elected leader renews the rotating refresh
 token. A runner holds no way to read these credentials.
 
-A terminal refresh error clears the unusable tokens. Repeat the login command to
-reconnect with the saved client and host IDs. The client ID is saved as
+A terminal refresh error clears the unusable tokens. The leader logs OpenAI's
+error code, for example `refresh_token_reused`, and a review that the
+provider fails shows the code in the dashboard. Repeat the login command to
+reconnect with the saved client and host IDs. The command prints the code and
+the time of the sign-out before it replaces them. The client ID is saved as
 soon as the browser returns, so a first sign-in that fails after that is
 repeated as the same client. A returning sign-in must use the same ChatGPT
 account.

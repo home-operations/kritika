@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"os"
 	"strings"
+	"time"
 
 	"github.com/home-operations/kritika/internal/chatgpt"
 	"github.com/home-operations/kritika/internal/config"
@@ -40,6 +41,13 @@ func loginChatGPT(ctx context.Context, cfg *config.Config, args []string, logger
 	session, err := st.PrepareChatGPTSession(ctx, key)
 	if err != nil {
 		return err
+	}
+	// The sign-in clears the sign-out, and with it the only record of why.
+	if session.SignedOut() {
+		if _, err := fmt.Fprintf(os.Stdout, "Provider %s was signed out at %s: OpenAI refused its refresh token with %s.\n",
+			key, session.SignedOutAt.UTC().Format(time.RFC3339), session.SignedOutReason); err != nil {
+			return err
+		}
 	}
 	ctx, cancel := context.WithTimeout(ctx, tuning.Get().ChatGPT.LoginTimeout)
 	defer cancel()

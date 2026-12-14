@@ -79,6 +79,17 @@ func (c Credentials) Due(now time.Time) bool {
 // The saved client and host identify the next sign-in.
 var ErrSignedOut = errors.New("chatgpt: signed out")
 
+// RefusedError is a refresh token that OpenAI refused. It is ErrSignedOut.
+type RefusedError struct {
+	// Code is the token endpoint's OAuth error code.
+	Code string
+}
+
+func (e *RefusedError) Error() string { return ErrSignedOut.Error() + ": " + e.Code }
+
+// Is reports a RefusedError as ErrSignedOut.
+func (e *RefusedError) Is(target error) bool { return target == ErrSignedOut }
+
 // signedOutCodes are the token endpoint's errors that end a session, as
 // OpenAI's errors and recovery page lists them.
 var signedOutCodes = []string{
@@ -87,7 +98,7 @@ var signedOutCodes = []string{
 
 // Refresh trades c's refresh token for a new token set at tokenURL, with c's
 // other fields kept and SavedAt set to now. A refresh token that OpenAI
-// refuses is ErrSignedOut. Any other failure leaves c as it was, usable until
+// refuses is a *RefusedError. Any other failure leaves c as it was, usable until
 // its access token expires. Two refreshes of one session race its rotating
 // token, so a caller serializes them.
 func Refresh(ctx context.Context, client *http.Client, tokenURL string, c Credentials, now time.Time) (Credentials, error) {
@@ -117,7 +128,7 @@ func Refresh(ctx context.Context, client *http.Client, tokenURL string, c Creden
 		// the OAuth code. Non-OAuth responses still carry their HTTP status.
 		_ = json.Unmarshal(body, &oauthErr)
 		if slices.Contains(signedOutCodes, oauthErr.Code) {
-			return c, fmt.Errorf("%w: %s", ErrSignedOut, oauthErr.Code)
+			return c, &RefusedError{Code: oauthErr.Code}
 		}
 		return c, fmt.Errorf("chatgpt: refresh: %s: %s", resp.Status, oauthErr.Code)
 	}

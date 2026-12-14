@@ -61,8 +61,9 @@ type Worker struct {
 	// replacement can renew the session again. Longer than
 	// chatGptHttpTimeout, so that the save has time once the exchange ends.
 	ChatGPTRefreshTimeout time.Duration `env:"KRITIKA_TUNING_WORKER_CHAT_GPT_REFRESH_TIMEOUT" envDefault:"1m" yaml:"chatGptRefreshTimeout,omitempty"` //nolint:lll // a struct tag does not wrap
-	// ChatGPTSaveAttempts is how many times a refreshed token set is
-	// written before it is given up.
+	// ChatGPTSaveAttempts is how many times one refresh pass writes a
+	// refreshed token set. If every write fails, the leader keeps the set
+	// and writes it again on its next pass, in place of a new exchange.
 	ChatGPTSaveAttempts int `env:"KRITIKA_TUNING_WORKER_CHAT_GPT_SAVE_ATTEMPTS" envDefault:"4" yaml:"chatGptSaveAttempts,omitempty"`
 	// ChatGPTSaveBackoff is the pause after the first failed write of a
 	// refreshed token set, and what each later pause adds to it.

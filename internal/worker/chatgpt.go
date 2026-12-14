@@ -34,6 +34,17 @@ type ChatGPTRefresher struct {
 	// after stands in for time.After in the wait before the first refresh,
 	// in tests.
 	after func(time.Duration) <-chan time.Time
+	// unsaved is the token set of each session whose exchange succeeded
+	// but whose save failed, by session key. It is lost when this tenure
+	// ends.
+	unsaved map[string]unsavedTokens
+}
+
+// unsavedTokens is a token set that OpenAI issued in exchange for the
+// refresh token was.
+type unsavedTokens struct {
+	was     string
+	renewed chatgpt.Credentials
 }
 
 // legacyRefreshTimeout is the refresh timeout from before it was tuned.
@@ -135,20 +146,50 @@ func (r *ChatGPTRefresher) refresh(
 		defer cancel()
 		_ = r.Store.ReleaseChatGPTRefresh(rctx, key, until)
 	}()
+	// A kept token set is saved under the claim too: c's refresh token is
+	// spent, and another leader's exchange of it signs the provider out.
+	if u, ok := r.unsaved[key]; ok && u.was == c.RefreshToken {
+		return r.save(ctx, key, u.renewed, u.was)
+	}
+	delete(r.unsaved, key)
 	// The exchange ends within the HTTP timeout, which Validate holds under
 	// the refresh timeout: the rest is the save's, once the token rotated.
 	xctx, xcancel := context.WithTimeout(ctx, w.ChatGPTHTTPTimeout)
 	renewed, err := chatgpt.Refresh(xctx, client, cmp.Or(r.TokenURL, chatgpt.TokenURL), c, now)
 	xcancel()
-	if errors.Is(err, chatgpt.ErrSignedOut) {
-		r.Logger.Warn("chatgpt provider disconnected; run kritika chatgpt login", "provider", key)
-		return r.Store.SignOutChatGPTSession(ctx, key, c.RefreshToken, err.Error())
+	if refused, ok := errors.AsType[*chatgpt.RefusedError](err); ok {
+		r.Logger.Warn("chatgpt provider disconnected; run kritika chatgpt login", "provider", key, "code", refused.Code)
+		return r.Store.SignOutChatGPTSession(ctx, key, c.RefreshToken, refused.Code)
 	}
 	if err != nil {
 		return err
 	}
+	return r.save(ctx, key, renewed, c.RefreshToken)
+}
+
+// save stores renewed in place of the token set whose refresh token, was,
+// the exchange spent. Until a save succeeds, another exchange would send
+// the spent token and sign the provider out. So a failed save keeps renewed
+// for the next pass to save in place of an exchange.
+func (r *ChatGPTRefresher) save(ctx context.Context, key string, renewed chatgpt.Credentials, was string) error {
+	err := r.write(ctx, key, renewed, was)
+	if err == nil {
+		delete(r.unsaved, key)
+		return nil
+	}
+	if r.unsaved == nil {
+		r.unsaved = map[string]unsavedTokens{}
+	}
+	r.unsaved[key] = unsavedTokens{was: was, renewed: renewed}
+	r.Logger.Error("chatgpt tokens refreshed but not saved; the provider signs out unless the next refresh pass of this leader saves them",
+		"provider", key, "error", err)
+	return err
+}
+
+func (r *ChatGPTRefresher) write(ctx context.Context, key string, renewed chatgpt.Credentials, was string) error {
+	w := tuning.Get().Worker
 	for attempt := 1; ; attempt++ {
-		_, err := r.Store.RefreshChatGPTSession(ctx, key, renewed, c.RefreshToken)
+		_, err := r.Store.RefreshChatGPTSession(ctx, key, renewed, was)
 		if err == nil || attempt == w.ChatGPTSaveAttempts {
 			return err
 		}

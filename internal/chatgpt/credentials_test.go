@@ -93,8 +93,9 @@ func TestRefresh(t *testing.T) {
 		for _, code := range signedOutCodes {
 			srv, _ := tokenEndpoint(t, http.StatusBadRequest, `{"error":"`+code+`","error_description":"gone"}`)
 			c, err := Refresh(t.Context(), srv.Client(), srv.URL, record(), later)
-			if !errors.Is(err, ErrSignedOut) || !strings.Contains(err.Error(), code) {
-				t.Fatalf("%s: err = %v, want ErrSignedOut", code, err)
+			refused, ok := errors.AsType[*RefusedError](err)
+			if !errors.Is(err, ErrSignedOut) || !ok || refused.Code != code || !strings.Contains(err.Error(), code) {
+				t.Fatalf("%s: err = %v, want a RefusedError that is ErrSignedOut", code, err)
 			}
 			if c.RefreshToken != "rt-1" {
 				t.Fatalf("%s: credentials changed to %+v", code, c)
