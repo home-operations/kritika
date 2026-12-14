@@ -1,5 +1,24 @@
 # Changelog
 
+## [0.0.134](https://github.com/home-operations/kritika/compare/0.0.133...0.0.134) (2026-12-14)
+
+
+### Features
+
+* **metrics:** label the model calls that a fallback answered ([#1709](https://github.com/home-operations/kritika/issues/1709)) ([0583dd5](https://github.com/home-operations/kritika/commit/0583dd55b4805c863fe20e4da6dd39ff126c21d8))
+
+
+### Bug Fixes
+
+* **chatgpt:** keep the sign-out reason and save a refreshed token set on the next pass ([#1707](https://github.com/home-operations/kritika/issues/1707)) ([9358fee](https://github.com/home-operations/kritika/commit/9358fee82eee88c44f123fb5c2b062d79dae51ab))
+
+
+### Miscellaneous Chores
+
+* **go:** update module github.com/klauspost/compress (v1.20.5 → v1.21.0) ([#1708](https://github.com/home-operations/kritika/issues/1708)) ([449f7f4](https://github.com/home-operations/kritika/commit/449f7f45bf9b5c0b21ff921bc8a02f17cae8fa23))
+* **go:** update module gitlab.com/gitlab-org/api/client-go/v3 (v3.64.1 → v3.65.0) ([#1704](https://github.com/home-operations/kritika/issues/1704)) ([5deb003](https://github.com/home-operations/kritika/commit/5deb003893ffbaa28e8a9e93d216dcafcac9dd5c))
+* **npm:** update dependency svelte (5.60.2 → 5.61.0) ([#1705](https://github.com/home-operations/kritika/issues/1705)) ([cf10091](https://github.com/home-operations/kritika/commit/cf10091038e1adf8589fc0238883e103cd6f5225))
+
 ## [0.0.133](https://github.com/home-operations/kritika/compare/0.0.132...0.0.133) (2026-12-13)
 
 
