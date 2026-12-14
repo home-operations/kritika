@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -124,18 +125,28 @@ func TestPlanTokens(t *testing.T) {
 	if err := src.Expire(t.Context(), "at-1"); err != nil || sessions.expired != "at-1" || sessions.key != src.key {
 		t.Fatalf("Expire = %v, token %q for %q", err, sessions.expired, sessions.key)
 	}
+	signedOut := time.Date(2026, 12, 10, 11, 30, 0, 0, time.UTC)
 	for _, tt := range []struct {
 		name string
 		set  func()
+		// says is what the error must name, beyond the provider.
+		says string
 	}{
-		{"missing", func() { sessions.found = false }},
-		{"signed out", func() { sessions.found = true; sessions.session.SignedOutAt = time.Now() }},
-		{"pending", func() { sessions.session.SignedOutAt = time.Time{}; sessions.session.Credentials.AccessToken = "" }},
+		{"missing", func() { sessions.found = false }, ""},
+		{"signed out", func() {
+			sessions.found = true
+			sessions.session.SignedOutAt, sessions.session.SignedOutReason = signedOut, "refresh_token_reused"
+		}, "refresh_token_reused at 2026-12-10T11:30:00Z"},
+		{"pending", func() { sessions.session.SignedOutAt = time.Time{}; sessions.session.Credentials.AccessToken = "" }, ""},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			tt.set()
-			if got, err := src.Token(t.Context()); got != "" || !errors.Is(err, chatgpt.ErrSignedOut) || model.Transient(err) {
+			got, err := src.Token(t.Context())
+			if got != "" || !errors.Is(err, chatgpt.ErrSignedOut) || model.Transient(err) {
 				t.Fatalf("Token = %q, %v, want a disconnected provider", got, err)
+			}
+			if msg := err.Error(); !strings.Contains(msg, src.key) || !strings.Contains(msg, tt.says) {
+				t.Fatalf("Token error = %q, want it to name %s and %q", msg, src.key, tt.says)
 			}
 		})
 	}
