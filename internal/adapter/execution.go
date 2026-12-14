@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/home-operations/kritika/internal/configfile"
+	"github.com/home-operations/kritika/internal/metrics"
 	"github.com/home-operations/kritika/internal/model"
 	"github.com/home-operations/kritika/internal/store"
 	"github.com/home-operations/kritika/internal/tuning"
@@ -48,6 +49,14 @@ type Execution struct {
 	file       *configfile.File
 	account    *configfile.Account
 	logger     *slog.Logger
+
+	// servedModel and route are the call's model and route labels in metrics:
+	// the model that answered or failed last, and whether it is the call's
+	// own or its fallback. invoke sets them, so an answer that Complete
+	// cannot extract keeps the model that gave it. A failure on the
+	// provider's own fallback carries no model, so it is named, and routed,
+	// as the call's own.
+	servedModel, route string
 }
 
 // Execution resolves both routes before the caller reserves a run's budget. A
@@ -88,7 +97,7 @@ func (e *Execution) Budget() time.Duration { return e.call.Budget() }
 // Step executes a runner's provider-neutral request.
 func (e *Execution) Step(ctx context.Context, req model.StepRequest) (model.StepResponse, error) {
 	resp, err := e.invoke(ctx, req)
-	e.Recorder.Metrics.ModelCall(e.account.Key(), ServedRef(e.Served.Ref, resp.Model), e.Usage.Role, Outcome(err),
+	e.Recorder.Metrics.ModelCall(e.account.Key(), e.servedModel, e.Usage.Role, e.route, Outcome(err),
 		resp.Usage.Prompt(), resp.Usage.CacheRead, resp.Usage.Output, resp.CostUSD, resp.Unpriced)
 	return resp, err
 }
@@ -98,7 +107,7 @@ func (e *Execution) Step(ctx context.Context, req model.StepRequest) (model.Step
 func (e *Execution) Complete(ctx context.Context, req model.CompletionRequest) (model.CompletionResponse, error) {
 	completer := model.Structured{Stepper: model.StepperFunc(e.invoke)}
 	resp, err := completer.Complete(ctx, req)
-	e.Recorder.Metrics.ModelCall(e.account.Key(), ServedRef(e.Served.Ref, resp.Model), e.Usage.Role, Outcome(err),
+	e.Recorder.Metrics.ModelCall(e.account.Key(), e.servedModel, e.Usage.Role, e.route, Outcome(err),
 		resp.InputTokens, resp.CachedTokens, resp.OutputTokens, resp.CostUSD, resp.Unpriced)
 	return resp, err
 }
@@ -126,7 +135,7 @@ func (e *Execution) Begin(ctx context.Context) error {
 }
 
 func (e *Execution) invoke(ctx context.Context, req model.StepRequest) (model.StepResponse, error) {
-	e.Served = e.call.Route
+	e.Served, e.servedModel, e.route = e.call.Route, string(e.call.Ref), metrics.RoutePrimary
 	if err := e.Begin(ctx); err != nil {
 		return model.StepResponse{}, err
 	}
@@ -136,7 +145,10 @@ func (e *Execution) invoke(ctx context.Context, req model.StepRequest) (model.St
 	req.Fallbacks = e.fallbacks
 	started := time.Now()
 	resp, attempts, served, err := e.call.Do(ctx, req)
-	e.Attempts, e.Served = attempts, served
+	e.Attempts, e.Served, e.servedModel = attempts, served, ServedRef(served.Ref, resp.Model)
+	if served.Ref != e.call.Ref || resp.Fallback {
+		e.route = metrics.RouteFallback
+	}
 	record := e.Record
 	record.Duration = time.Since(started)
 	if chargeErr := e.charge(ctx, resp, err == nil); chargeErr != nil {

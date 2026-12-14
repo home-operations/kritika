@@ -577,6 +577,17 @@ answered.
 This includes a repository's `.kritika.yaml`, under the same provider
 rules. `confidence.effort` applies to it too.
 
+`kritika_model_calls_total` counts a call that a fallback answered with
+`route="fallback"` ([metrics](/metrics/)). If a fallback answers most of a
+role's calls, the chart's `KritikaModelFallback` alert fires. For a fallback
+on the same OpenRouter provider, OpenRouter reports the model that
+answered. If that model is the fallback's ID, the call counts as the
+fallback's. OpenRouter resolves an alias (`~<author>/<family>-latest`) to a
+model of its author, and the ID of that model can lack the family's name.
+So kritika matches any other model to a fallback alias by its author. If the
+configured model is an alias of that author too, or nothing matches, the
+call counts as the configured model's.
+
 ## Effort
 
 `review.effort` and `confidence.effort` set how hard a model reasons, as

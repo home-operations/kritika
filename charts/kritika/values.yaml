@@ -615,7 +615,7 @@ monitoring:
     # -- Prometheus relabelings.
     relabelings: []
   prometheusRule:
-    # -- Create a Prometheus Operator PrometheusRule with kritika's alerts (requires its CRDs): no leader, more than one leader, a configuration that the leader failed to apply, configuration drift, delayed queues, unavailable queue metrics, vector-search errors and gateway cache storage errors.
+    # -- Create a Prometheus Operator PrometheusRule with kritika's alerts (requires its CRDs): no leader, more than one leader, a configuration that the leader failed to apply, configuration drift, delayed queues, unavailable queue metrics, vector-search errors, gateway cache storage errors and model calls that a fallback answers.
     enabled: false
     # -- PrometheusRule labels.
     labels: {}
@@ -645,6 +645,12 @@ monitoring:
     vectorSearchErrorsFor: 10m
     # -- How long sustained S3 cache errors must persist before alerting. Cold misses and client cancellations are excluded.
     cacheStorageErrorsFor: 10m
+    # -- Share of the answered model calls of an account for one role in the last hour, from 0 to 1, that a fallback answered (`kritika_model_calls_total{route="fallback",outcome="ok"}`), above which KritikaModelFallback fires.
+    modelFallbackRatio: 0.5
+    # -- Fewest calls in the last hour that a fallback answered for KritikaModelFallback to fire, so one call that fell back does not fire it for a role with few calls, such as confidence.
+    modelFallbackMinCalls: 5
+    # -- How long the share of calls that a fallback answered must stay above modelFallbackRatio before warning.
+    modelFallbackFor: 15m
   dashboards:
     # -- Render the Grafana dashboard ConfigMap (for the kube-prometheus-stack sidecar or grafana-operator): kritika's health, intake, reviews, model spend, runner Jobs, database pools, queue delays and vector searches, from the metrics the ServiceMonitor scrapes.
     enabled: false

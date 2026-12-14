@@ -19,6 +19,7 @@ import (
 	"github.com/home-operations/kritika/internal/adapter"
 	"github.com/home-operations/kritika/internal/configfile"
 	"github.com/home-operations/kritika/internal/contextpack"
+	"github.com/home-operations/kritika/internal/metrics"
 	"github.com/home-operations/kritika/internal/model"
 	"github.com/home-operations/kritika/internal/store"
 	"github.com/home-operations/kritika/internal/textcut"
@@ -320,7 +321,7 @@ func (g *Server) similar(
 	vectors, tokens, err := embedder.Embed(ctx, r.queries)
 	logger.Info("similar queries embedded", "queries", len(r.queries), "elapsed", time.Since(embedStarted),
 		"outcome", adapter.Outcome(err))
-	g.Metrics.ModelCall(r.account.Key(), emb.Model, store.RoleEmbedding, adapter.Outcome(err), tokens, 0, 0, 0, false)
+	g.Metrics.ModelCall(r.account.Key(), emb.Model, store.RoleEmbedding, metrics.RoutePrimary, adapter.Outcome(err), tokens, 0, 0, 0, false)
 	// The slot first: the charge can wait for the run's row, and the
 	// embedder's other callers must not wait with it.
 	rctx, cancel := detach(ctx)

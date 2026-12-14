@@ -14,6 +14,7 @@ import (
 	"github.com/home-operations/kritika/internal/adapter"
 	"github.com/home-operations/kritika/internal/configfile"
 	"github.com/home-operations/kritika/internal/jobs"
+	"github.com/home-operations/kritika/internal/metrics"
 	"github.com/home-operations/kritika/internal/model"
 	"github.com/home-operations/kritika/internal/store"
 	"github.com/home-operations/kritika/internal/textcut"
@@ -66,7 +67,7 @@ func (w *Index) vectorsFor(
 	err = w.withEmbedLease(ctx, account, "embed:"+emb.Model, slots, job, func(ctx context.Context) error {
 		var err error
 		embedded, used, err = embedder.Embed(ctx, missing)
-		w.Metrics.ModelCall(account.Key(), emb.Model, store.RoleEmbedding, adapter.Outcome(err), used, 0, 0, 0, false)
+		w.Metrics.ModelCall(account.Key(), emb.Model, store.RoleEmbedding, metrics.RoutePrimary, adapter.Outcome(err), used, 0, 0, 0, false)
 		return err
 	})
 	if err == nil || used > 0 {
