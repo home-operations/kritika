@@ -70,13 +70,16 @@ func TestExecutionAccounting(t *testing.T) {
 	for _, tt := range []struct {
 		name                         string
 		structured, fallback, cancel bool
+		providerFallback             bool
 		fail, invalid                bool
 	}{
 		{name: "runner settles reservation"},
 		{name: "runner refunds failure", fail: true},
 		{name: "runner fallback holds the fallback's slot", fallback: true},
+		{name: "provider's own fallback answers", providerFallback: true},
 		{name: "structured fallback survives cancellation", structured: true, fallback: true, cancel: true},
 		{name: "invalid structured answer is still billed", structured: true, invalid: true},
+		{name: "invalid structured answer of the provider's own fallback", structured: true, invalid: true, providerFallback: true},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			ctx, cancel := context.WithCancel(t.Context())
@@ -100,7 +103,7 @@ func TestExecutionAccounting(t *testing.T) {
 						cancel()
 					}
 					resp := model.StepResponse{Model: "served-model", Usage: model.Usage{Input: 10, CacheRead: 2, Output: 3},
-						CostUSD: 0.125, Stop: model.StopToolUse}
+						CostUSD: 0.125, Stop: model.StopToolUse, Fallback: len(req.Fallbacks) > 0}
 					if !tt.invalid {
 						input, _ := json.Marshal(map[string]string{"text": p.APIKeyValue().Value()})
 						resp.ToolCalls = []model.ToolCall{{ID: "answer", Name: "answer", Input: input}}
@@ -109,8 +112,11 @@ func TestExecutionAccounting(t *testing.T) {
 				}), nil
 			}}
 			var configured configfile.ModelRef
-			if tt.fallback {
+			switch {
+			case tt.fallback:
 				configured = fallbackRef
+			case tt.providerFallback:
+				configured = "primary/small"
 			}
 			call, err := steppers.Execution(file, account, "primary/review", configured, tt.structured, logger)
 			if err != nil {
@@ -162,8 +168,9 @@ func TestExecutionAccounting(t *testing.T) {
 					t.Fatalf("reservation spent=%d, want %d: %v", grant.Spent, want, err)
 				}
 			}
-			if n := testutil.CollectAndCount(reg, "kritika_model_calls_total"); n != 1 {
-				t.Fatalf("model metric series = %d", n)
+			want := wantModelCall(tt.fail, tt.fallback, tt.providerFallback)
+			if series := modelCallLabels(t, reg); len(series) != 1 || series[0] != want {
+				t.Fatalf("model call series (model, route) = %v, want [%v]", series, want)
 			}
 		})
 	}
@@ -283,6 +290,50 @@ func liveLeases(t *testing.T, st *store.Store, accountID string, jobID int64) in
 		t.Fatal(err)
 	}
 	return held
+}
+
+// wantModelCall is the model and route of a TestExecutionAccounting call:
+// the configured model's own unless it failed, and the fallback's route once
+// one answered.
+func wantModelCall(failed, fallback, providerFallback bool) [2]string {
+	switch {
+	case failed:
+		return [2]string{"primary/review", metrics.RoutePrimary}
+	case fallback:
+		return [2]string{"backup/served-model", metrics.RouteFallback}
+	case providerFallback:
+		return [2]string{"primary/served-model", metrics.RouteFallback}
+	}
+	return [2]string{"primary/served-model", metrics.RoutePrimary}
+}
+
+// modelCallLabels is the model and route of each kritika_model_calls_total
+// series.
+func modelCallLabels(t *testing.T, reg *prometheus.Registry) [][2]string {
+	t.Helper()
+	families, err := reg.Gather()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var series [][2]string
+	for _, family := range families {
+		if family.GetName() != "kritika_model_calls_total" {
+			continue
+		}
+		for _, metric := range family.Metric {
+			var labels [2]string
+			for _, label := range metric.Label {
+				switch label.GetName() {
+				case "model":
+					labels[0] = label.GetValue()
+				case "route":
+					labels[1] = label.GetValue()
+				}
+			}
+			series = append(series, labels)
+		}
+	}
+	return series
 }
 
 func assertExecutionRecords(t *testing.T, st *store.Store, accountID, runID, logs string, failed bool) {

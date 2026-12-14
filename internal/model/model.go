@@ -258,6 +258,8 @@ type StepResponse struct {
 	// Model is the model that answered: the one OpenRouter reports after
 	// its server-side fallback, else the one kritika asked for.
 	Model string
+	// Fallback says that one of StepRequest.Fallbacks answered, not Model.
+	Fallback bool
 	// Upstream is the provider that served the request, when known.
 	Upstream string
 }
@@ -507,9 +509,10 @@ func providerResponse(err error) (int, *http.Response) {
 // ctx is done, since every further attempt fails the same way.
 func eachModel(ctx context.Context, req StepRequest, step func(modelID string) (StepResponse, error)) (StepResponse, error) {
 	var errs []error
-	for _, id := range append([]string{req.Model}, req.Fallbacks...) {
+	for i, id := range append([]string{req.Model}, req.Fallbacks...) {
 		resp, err := step(id)
 		if err == nil {
+			resp.Fallback = i > 0
 			return resp, nil
 		}
 		errs = append(errs, fmt.Errorf("model: %s: %w", id, err))

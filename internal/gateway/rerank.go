@@ -14,6 +14,7 @@ import (
 	"github.com/home-operations/kritika/internal/adapter"
 	"github.com/home-operations/kritika/internal/configfile"
 	"github.com/home-operations/kritika/internal/contextpack"
+	"github.com/home-operations/kritika/internal/metrics"
 	"github.com/home-operations/kritika/internal/model"
 	"github.com/home-operations/kritika/internal/store"
 )
@@ -178,7 +179,7 @@ func (g *Server) rerank(
 		scores, used, err := reranker.Rerank(dctx, r.texts[q], docs[q])
 		spent.Tokens += used.Tokens
 		spent.SearchUnits += used.SearchUnits
-		g.Metrics.ModelCall(r.account.Key(), rr.Model, store.RoleRerank, adapter.Outcome(err), used.Tokens, 0, 0, 0, false)
+		g.Metrics.ModelCall(r.account.Key(), rr.Model, store.RoleRerank, metrics.RoutePrimary, adapter.Outcome(err), used.Tokens, 0, 0, 0, false)
 		if err != nil {
 			// The error names neither the endpoint nor what the reranker
 			// answered: either can carry a key, a document or the query.

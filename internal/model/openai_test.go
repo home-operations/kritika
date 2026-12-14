@@ -323,8 +323,8 @@ func TestOpenAIFallbacks(t *testing.T) {
 		if err != nil {
 			t.Fatalf("Step: %v", err)
 		}
-		if resp.Model != "acme/small" || len(seen) != 2 || seen[1] != "acme/small" {
-			t.Fatalf("model = %q, seen = %v; want the fallback to answer", resp.Model, seen)
+		if resp.Model != "acme/small" || !resp.Fallback || len(seen) != 2 || seen[1] != "acme/small" {
+			t.Fatalf("model = %q, fallback = %t, seen = %v; want the fallback to answer", resp.Model, resp.Fallback, seen)
 		}
 	})
 }
@@ -339,8 +339,9 @@ func TestOpenAIAnsweringModel(t *testing.T) {
 		openRouter bool
 		body       string
 		want       string
+		fallback   bool
 	}{
-		{name: "openrouter fell back server-side", openRouter: true, body: answeredBy("acme/small"), want: "acme/small"},
+		{name: "openrouter fell back server-side", openRouter: true, body: answeredBy("acme/small"), want: "acme/small", fallback: true},
 		{name: "openrouter without a model field", openRouter: true,
 			body: strings.Replace(answeredBy("x"), `"model":"x",`, "", 1), want: "acme/large"},
 		{name: "plain openai names a snapshot", body: answeredBy("acme/large-2026-01-01"), want: "acme/large"},
@@ -354,8 +355,35 @@ func TestOpenAIAnsweringModel(t *testing.T) {
 			if err != nil {
 				t.Fatalf("Step: %v", err)
 			}
-			if resp.Model != tt.want {
-				t.Fatalf("model = %q, want %q", resp.Model, tt.want)
+			if resp.Model != tt.want || resp.Fallback != tt.fallback {
+				t.Fatalf("model = %q, fallback = %t; want %q, %t", resp.Model, resp.Fallback, tt.want, tt.fallback)
+			}
+		})
+	}
+}
+
+func TestOpenRouterFallback(t *testing.T) {
+	for _, tt := range []struct {
+		name, served, asked string
+		fallbacks           []string
+		want                bool
+	}{
+		{"the model asked for", "acme/large", "acme/large", []string{"acme/small"}, false},
+		{"a fallback", "acme/small", "acme/large", []string{"other/medium", "acme/small"}, true},
+		{"no fallbacks", "acme/small", "acme/large", nil, false},
+		{"a name no ID sent can name", "acme/large-2026-01-01", "acme/large", []string{"acme/small"}, false},
+		{"an alias asked for", "acme/large-5", "~acme/large-latest", []string{"other/small"}, false},
+		{"an alias asked for, beside a fallback of its author", "acme/large-5", "~acme/large-latest", []string{"acme/small"}, false},
+		{"a fallback of the author of the alias asked for", "acme/small", "~acme/large-latest", []string{"acme/small"}, true},
+		{"an alias fallback whose target does not hold its family's name", "other/gemini-4-hydrogen", "acme/large",
+			[]string{"~other/gemini-flash-latest"}, true},
+		{"an alias fallback of the author asked for", "acme/sonnet-5", "acme/opus-5", []string{"~acme/sonnet-latest"}, true},
+		{"aliases of one author", "acme/sonnet-5", "~acme/opus-latest", []string{"~acme/sonnet-latest"}, false},
+		{"an alias of another author", "acme/small", "acme/large", []string{"~other/small-latest"}, false},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := openRouterFallback(tt.served, tt.asked, tt.fallbacks); got != tt.want {
+				t.Fatalf("openRouterFallback(%q, %q, %v) = %t, want %t", tt.served, tt.asked, tt.fallbacks, got, tt.want)
 			}
 		})
 	}

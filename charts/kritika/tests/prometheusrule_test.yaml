@@ -12,7 +12,7 @@ tests:
       - hasDocuments:
           count: 0
 
-  - it: renders the leader, config, queue, vector and cache groups when enabled
+  - it: renders the leader, config, queue, vector, cache and models groups when enabled
     set:
       monitoring.prometheusRule.enabled: true
     asserts:
@@ -28,7 +28,7 @@ tests:
           value: kritika
       - lengthEqual:
           path: spec.groups
-          count: 5
+          count: 6
       - equal:
           path: spec.groups[0].name
           value: kritika.leader
@@ -197,3 +197,34 @@ tests:
       - matchRegex:
           path: spec.groups[4].rules[0].expr
           pattern: ">= 10"
+
+  - it: alerts when a fallback answers the calls of one role, with custom thresholds
+    set:
+      monitoring.prometheusRule.enabled: true
+      monitoring.prometheusRule.modelFallbackRatio: 0.25
+      monitoring.prometheusRule.modelFallbackMinCalls: 3
+      monitoring.prometheusRule.modelFallbackFor: 30m
+      monitoring.prometheusRule.additionalRuleLabels: { team: platform }
+    asserts:
+      - equal:
+          path: spec.groups[5].name
+          value: kritika.models
+      - equal:
+          path: spec.groups[5].rules[0].alert
+          value: KritikaModelFallback
+      - equal:
+          path: spec.groups[5].rules[0].expr
+          value: >-
+            (sum by (namespace, job, account, role) (increase(kritika_model_calls_total{route="fallback",outcome="ok"}[1h]))
+            / sum by (namespace, job, account, role) (increase(kritika_model_calls_total{outcome="ok"}[1h])) > 0.25)
+            and on (namespace, job, account, role)
+            (sum by (namespace, job, account, role) (increase(kritika_model_calls_total{route="fallback",outcome="ok"}[1h])) >= 3)
+      - equal:
+          path: spec.groups[5].rules[0].for
+          value: 30m
+      - equal:
+          path: spec.groups[5].rules[0].labels
+          value: { severity: warning, team: platform }
+      - matchRegex:
+          path: spec.groups[5].rules[0].annotations.description
+          pattern: "More than 25% of .* at least 3 such answers"

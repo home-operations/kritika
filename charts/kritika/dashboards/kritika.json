@@ -1315,15 +1315,15 @@
             "uid": "${datasource}"
           },
           "editorMode": "code",
-          "expr": "sum by (model, outcome) (rate(kritika_model_calls_total{namespace=~\"$namespace\", job=~\"$job\", account=~\"$account\", model=~\"$model\"}[$__rate_interval]))",
-          "legendFormat": "{{model}} {{outcome}}",
+          "expr": "sum by (model, route, outcome) (rate(kritika_model_calls_total{namespace=~\"$namespace\", job=~\"$job\", account=~\"$account\", model=~\"$model\"}[$__rate_interval]))",
+          "legendFormat": "{{model}} {{route}} {{outcome}}",
           "range": true,
           "instant": false,
           "format": "time_series",
           "refId": "A"
         }
       ],
-      "description": "By the model that answered, so a provider's fallback shows under its own name."
+      "description": "By the model that answered, so a provider's fallback shows under its own name, and by route: fallback when that model is the fallback of the model configured for the call, else primary."
     },
     {
       "id": 22,

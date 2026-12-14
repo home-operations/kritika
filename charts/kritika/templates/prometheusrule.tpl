@@ -170,4 +170,26 @@ spec:
             {{- with .Values.monitoring.prometheusRule.additionalRuleAnnotations }}
             {{- toYaml . | nindent 12 }}
             {{- end }}
+    - name: kritika.models
+      rules:
+        - alert: KritikaModelFallback
+          expr: >-
+            (sum by (namespace, job, account, role) (increase(kritika_model_calls_total{route="fallback",outcome="ok"}[1h]))
+            / sum by (namespace, job, account, role) (increase(kritika_model_calls_total{outcome="ok"}[1h])) > {{ .Values.monitoring.prometheusRule.modelFallbackRatio }})
+            and on (namespace, job, account, role)
+            (sum by (namespace, job, account, role) (increase(kritika_model_calls_total{route="fallback",outcome="ok"}[1h])) >= {{ .Values.monitoring.prometheusRule.modelFallbackMinCalls }})
+          for: {{ .Values.monitoring.prometheusRule.modelFallbackFor }}
+          labels:
+            {{- include "kritika.alertRuleLabels" (dict "root" $ "severity" "warning") | nindent 12 }}
+          annotations:
+            summary: >-
+              A fallback model answers kritika's {{ "{{" }} $labels.role {{ "}}" }} calls for {{ "{{" }} $labels.account {{ "}}" }}
+            description: >-
+              More than {{ mulf .Values.monitoring.prometheusRule.modelFallbackRatio 100 }}% of the account's {{ "{{" }} $labels.role {{ "}}" }} model calls answered in
+              the last hour came from a fallback instead of the configured model, with at least {{ .Values.monitoring.prometheusRule.modelFallbackMinCalls }} such answers.
+              The configured model is failing, rate-limited or out of quota, and the fallback can be billed where the
+              configured model is not. A fallback on another provider logs "model call failed; trying the fallback" with the error.
+            {{- with .Values.monitoring.prometheusRule.additionalRuleAnnotations }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
 {{- end }}

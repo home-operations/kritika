@@ -204,8 +204,9 @@ func New(reg prometheus.Registerer) *Metrics {
 			Name: "kritika_jobs_rescued_total", Help: "Jobs of a dead replica handed back to the queue by the leader, by kind and state.",
 		}, []string{lblKind, "state"}),
 		modelCalls: f.NewCounterVec(prometheus.CounterOpts{
-			Name: "kritika_model_calls_total", Help: "Model calls, by the model that answered, role and outcome.",
-		}, []string{lblAccount, lblModel, lblRole, lblOutcome}),
+			Name: "kritika_model_calls_total",
+			Help: "Model calls, by the model that answered, role, route (primary, or fallback when that model is a fallback) and outcome.",
+		}, []string{lblAccount, lblModel, lblRole, "route", lblOutcome}),
 		modelTokens: f.NewCounterVec(prometheus.CounterOpts{
 			Name: "kritika_model_tokens_total",
 			Help: "Tokens spent, by role and direction (input, cached, output); " +
@@ -404,17 +405,25 @@ func (m *Metrics) JobRescued(kind, state string) {
 	}
 }
 
-// ModelCall records one call: outcome is ok or error. Tokens and cost are
-// added only for ok. cachedTokens is the part of inputTokens that the
-// provider served from its prompt cache. unpriced says that nothing gave the
-// call a cost, so costUSD is no measure of it.
+// Routes of a model call: RouteFallback when the call's model label names
+// the fallback of the model configured for the call, RoutePrimary otherwise.
+const (
+	RoutePrimary  = "primary"
+	RouteFallback = "fallback"
+)
+
+// ModelCall records one call: route is RoutePrimary or RouteFallback, and
+// outcome is ok or error. Tokens and cost are added only for ok. cachedTokens
+// is the part of inputTokens that the provider served from its prompt cache.
+// unpriced says that nothing gave the call a cost, so costUSD is no measure
+// of it.
 func (m *Metrics) ModelCall(
-	account, model, role, outcome string, inputTokens, cachedTokens, outputTokens int64, costUSD float64, unpriced bool,
+	account, model, role, route, outcome string, inputTokens, cachedTokens, outputTokens int64, costUSD float64, unpriced bool,
 ) {
 	if m == nil {
 		return
 	}
-	m.modelCalls.WithLabelValues(account, model, role, outcome).Inc()
+	m.modelCalls.WithLabelValues(account, model, role, route, outcome).Inc()
 	if outcome != "ok" {
 		return
 	}

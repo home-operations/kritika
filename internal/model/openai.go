@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -267,6 +268,7 @@ func (o *OpenAI) step(
 		// That is not what an admin configured, so step does not use it.
 		out.Model = cc.Model
 	}
+	out.Fallback = openRouterFallback(out.Model, modelID, fallbacks)
 	for _, tc := range msg.ToolCalls {
 		if tc.Type != "function" {
 			continue
@@ -305,6 +307,28 @@ func (o *OpenAI) step(
 		out.CostUSD, out.Unpriced = o.price(out.Model, modelID, alias, fallbacks, out.Usage)
 	}
 	return out, nil
+}
+
+// openRouterFallback reports whether served, the model that OpenRouter says
+// answered, is one of fallbacks rather than asked. An ID sent names itself.
+// OpenRouter resolves its own aliases, ~<author>/<family>-latest, to a model
+// of the author whose ID need not hold the family's name (its catalog's
+// alias_target), so a model that no ID sent names can only be matched to an
+// alias by its author. When asked is an alias of that author too, the model
+// counts as asked's.
+func openRouterFallback(served, asked string, fallbacks []string) bool {
+	if served == asked {
+		return false
+	}
+	if slices.Contains(fallbacks, served) {
+		return true
+	}
+	byAuthor := func(id string) bool {
+		alias, floating := strings.CutPrefix(id, "~")
+		author, _, _ := strings.Cut(alias, "/")
+		return floating && strings.HasPrefix(served, author+"/")
+	}
+	return !byAuthor(asked) && slices.ContainsFunc(fallbacks, byAuthor)
 }
 
 // reportedCost is the cost a response's usage reports, and whether it

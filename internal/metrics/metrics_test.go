@@ -19,7 +19,7 @@ func TestMetricsRecordAndNilIsSafe(t *testing.T) {
 	none.Review("t", "completed", time.Second)
 	none.ReviewStage("t", "merge", time.Second)
 	none.ReviewSlotWait("t", "m", time.Second)
-	none.ModelCall("t", "m", "review", "ok", 1, 0, 1, 0.1, false)
+	none.ModelCall("t", "m", "review", RoutePrimary, "ok", 1, 0, 1, 0.1, false)
 	none.TranscriptWrite("review", "ok")
 	none.ConfidenceScored("t", 5, "low")
 	none.ConfidenceHeld("t", "score")
@@ -73,8 +73,8 @@ func TestMetricsRecordAndNilIsSafe(t *testing.T) {
 	}
 	m.RunnerRun("onedr0p", "index", "success", 4*time.Second)
 	m.LeaseWait("onedr0p", "openai/gpt-6-sol", 5*time.Millisecond)
-	m.ModelCall("onedr0p", "openai/gpt-6-sol", "review", "ok", 1706, 1574, 83, 0.005029, false)
-	m.ModelCall("onedr0p", "openai/gpt-6-sol", "review", "error", 0, 0, 0, 0, false)
+	m.ModelCall("onedr0p", "openai/gpt-6-sol", "review", RoutePrimary, "ok", 1706, 1574, 83, 0.005029, false)
+	m.ModelCall("onedr0p", "openai/gpt-6-sol", "review", RoutePrimary, "error", 0, 0, 0, 0, false)
 
 	want := `# HELP kritika_model_tokens_total Tokens spent, by role and direction (input, cached, output); cached is the part of input the provider served from its prompt cache.
 # TYPE kritika_model_tokens_total counter
@@ -85,8 +85,8 @@ kritika_model_tokens_total{account="onedr0p",direction="output",model="openai/gp
 	if err := testutil.GatherAndCompare(reg, strings.NewReader(want), "kritika_model_tokens_total"); err != nil {
 		t.Fatal(err)
 	}
-	m.ModelCall("onedr0p", "claude-sonnet-5-5", "confidence", "ok", 6000, 0, 200, 0, true)
-	m.ModelCall("onedr0p", "claude-sonnet-5-5", "confidence", "error", 0, 0, 0, 0, true)
+	m.ModelCall("onedr0p", "claude-sonnet-5-5", "confidence", RouteFallback, "ok", 6000, 0, 200, 0, true)
+	m.ModelCall("onedr0p", "claude-sonnet-5-5", "confidence", RouteFallback, "error", 0, 0, 0, 0, true)
 	if v := testutil.ToFloat64(m.modelUnpriced.WithLabelValues("onedr0p", "claude-sonnet-5-5", "confidence")); v != 1 {
 		t.Fatalf("unpriced calls = %v, want only the one that answered", v)
 	}
@@ -95,6 +95,9 @@ kritika_model_tokens_total{account="onedr0p",direction="output",model="openai/gp
 	}
 	if n := testutil.CollectAndCount(m.modelCalls); n != 4 {
 		t.Fatalf("model call series = %d", n)
+	}
+	if v := testutil.ToFloat64(m.modelCalls.WithLabelValues("onedr0p", "claude-sonnet-5-5", "confidence", RouteFallback, "ok")); v != 1 {
+		t.Fatalf("fallback calls = %v", v)
 	}
 	if v := testutil.ToFloat64(m.indexChunks.WithLabelValues("onedr0p")); v != 565 {
 		t.Fatalf("index chunks = %v", v)
