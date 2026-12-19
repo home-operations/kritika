@@ -190,10 +190,15 @@ export class Paged<T> {
   #moreController?: AbortController;
   readonly #url: (cursor?: string) => string;
   readonly #key: (t: T) => string;
+  readonly #holds?: (from: string, to: string) => boolean;
 
-  constructor(url: (cursor?: string) => string, key: (t: T) => string) {
+  // holds says whether a move from one first-page URL to another, as a
+  // search box's edits make, keeps the rows on screen, and as many loaded,
+  // until the new ones arrive. Any other move starts the list afresh.
+  constructor(url: (cursor?: string) => string, key: (t: T) => string, holds?: (from: string, to: string) => boolean) {
     this.#url = url;
     this.#key = key;
+    this.#holds = holds;
     const unsubscribe = live((e) => refreshes(this.#url(), e), () => { if (this.#base) void this.refresh(); });
     onDestroy(() => {
       this.#gen++;
@@ -265,18 +270,19 @@ export class Paged<T> {
     const base = this.#url();
     const entry = router.entry;
     if (base !== this.#base || entry !== this.#entry) {
+      const held = entry === this.#entry && this.#base !== undefined && !!this.#holds?.(this.#base, base) ? untrack(() => this.first.data) : undefined;
       this.#entry = entry;
       this.#base = base;
       this.#gen++;
       this.#moreController?.abort();
       this.#revision++;
       this.first.reset();
-      this.#loaded = untrack(() => router.traversal) ? loadedSize(entry, base) : 0;
+      this.#loaded = held ? held.items.length : untrack(() => router.traversal) ? loadedSize(entry, base) : 0;
       this.#more = undefined;
       this.#afterMore = undefined;
       this.#refresh = undefined;
       this.#refreshAgain = false;
-      this.first.data = undefined;
+      this.first.data = held;
       this.first.error = undefined;
       this.moreError = undefined;
       this.loadingMore = false;

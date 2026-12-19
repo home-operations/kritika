@@ -91,7 +91,7 @@ func TestListReposPublic(t *testing.T) {
 			}
 		}
 	})
-	var listed []string
+	var listed, matched []string
 	if err := s.WithAccount(ctx, a.ID(), func(tx pgx.Tx) error {
 		for name, traits := range repos {
 			if _, _, err := EnsureRepository(ctx, tx, a.ID(), ReachedRepository{FullName: name, Traits: &traits}); err != nil {
@@ -99,12 +99,24 @@ func TestListReposPublic(t *testing.T) {
 			}
 		}
 		rows, _, err := ListRepos(ctx, tx, RepoFilter{Kind: RepoPublic}, Page{Limit: 100})
+		if err != nil {
+			return err
+		}
 		for _, r := range rows {
 			listed = append(listed, r.FullName)
+		}
+		rows, _, err = ListRepos(ctx, tx, RepoFilter{Kind: RepoPublic, Query: "Visible-P"}, Page{Limit: 100})
+		for _, r := range rows {
+			matched = append(matched, r.FullName)
 		}
 		return err
 	}); err != nil {
 		t.Fatal(err)
+	}
+	// The query narrows the kind by name in any case: visible-private matches
+	// it too, but is not public.
+	if !slices.Equal(matched, []string{"alpha/visible-plain"}) {
+		t.Errorf("public repositories matching Visible-P = %v, want [alpha/visible-plain]", matched)
 	}
 	for name, want := range map[string]bool{
 		"alpha/visible-plain": true, "alpha/visible-fork": true,

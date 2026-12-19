@@ -50,12 +50,29 @@
     filterEl?.focus();
   }
 
+  // The server matches names across all of the account's repositories.
+  // Until its matches arrive, the rows already on screen are narrowed in
+  // place. The query follows the route rather than a debounce, so a page
+  // count remembered for Back is filed under the URL the page returns to.
+  const query = $derived(search.trim());
+
   const base = $derived(`${accountApi(slug)}/repos`);
   const forge = $derived(forgeName(slug));
-  const paged = new Paged<Repository>(
-    (cursor) => `${base}?limit=100${kind ? `&type=${kind}` : ''}${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}`,
-    (r) => r.id,
-  );
+  function listURL(cursor?: string): string {
+    const p = new URLSearchParams({ limit: '100' });
+    if (kind) p.set('type', kind);
+    if (query) p.set('q', query);
+    if (cursor) p.set('cursor', cursor);
+    return `${base}?${p}`;
+  }
+  // Only the search moves the list's URL here without starting it afresh.
+  const withoutQuery = (url: string): string => {
+    const [path, params] = url.split('?');
+    const p = new URLSearchParams(params);
+    p.delete('q');
+    return `${path}?${p}`;
+  };
+  const paged = new Paged<Repository>(listURL, (r) => r.id, (from, to) => withoutQuery(from) === withoutQuery(to));
   const res = paged.first;
 
   $effect(() => {
@@ -229,7 +246,7 @@
       {@const rows = visible()}
       {#if rows.length === 0}
         <div class="state-msg flex items-center gap-2 m-0 py-3 px-4 text-muted">
-          <span>{paged.cursor ? `Nothing loaded yet matches “${search}”: load more to look further.` : `Nothing matches “${search}”.`}</span>
+          <span>{res.loading ? `Searching for “${search}”…` : `Nothing matches “${search}”.`}</span>
           <button class="btn btn-small" onclick={clearFilter}>Clear filter</button>
         </div>
       {:else}

@@ -266,7 +266,8 @@ func (s *Server) listRepos(w http.ResponseWriter, r *http.Request, t *accountSco
 	if err != nil {
 		return err
 	}
-	f := store.RepoFilter{Kind: store.RepoKind(r.URL.Query().Get("type"))}
+	q := r.URL.Query()
+	f := store.RepoFilter{Kind: store.RepoKind(q.Get("type")), Query: strings.TrimSpace(q.Get("q"))}
 	if !f.Kind.Valid() {
 		return errBadRequest(CodeBadRequest, "type must be forks, public, archived or unreachable")
 	}

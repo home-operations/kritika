@@ -376,9 +376,11 @@ test("account overview explains unsigned webhooks", async ({ page }) => {
 test('repositories filter and repository detail', async ({ page }) => {
   await page.goto(`/${T}/repos`);
   await expect(page.locator('tbody tr')).toHaveCount(1);
+  // The search reaches the server, which matches beyond the pages loaded.
+  const searched = page.waitForRequest((r) => new URL(r.url()).pathname.endsWith('/repos') && new URL(r.url()).searchParams.get('q') === 'nomatch');
   await page.getByPlaceholder('Filter by name').fill('nomatch');
-  // The filter only sees the pages loaded so far, and the golden page has more.
-  await expect(page.locator('.state-msg')).toContainText('Nothing loaded yet matches “nomatch”: load more to look further.');
+  await searched;
+  await expect(page.locator('.state-msg')).toContainText('Nothing matches “nomatch”.');
   await expect(page.getByRole('combobox', { name: 'Type' }).locator('option').first()).toHaveText('In use');
   await page.getByRole('button', { name: 'Clear filter' }).click();
   await expect(page.locator('tbody tr')).toHaveCount(1);
