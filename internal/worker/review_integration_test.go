@@ -2123,7 +2123,7 @@ func checkSnoozeWhileSlotsHeld(
 
 // waitFor polls cond until it holds or timeout passes.
 // waitStatus waits for the forge's commit status to be want: the status of
-// a review that ends follows its row's commit.
+// a review can follow its row's commit.
 func waitStatus(t *testing.T, lf *localForge, want string) {
 	t.Helper()
 	waitFor(t, 5*time.Second, "commit status "+want, func() bool {
