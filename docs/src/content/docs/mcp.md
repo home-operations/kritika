@@ -94,8 +94,11 @@ them:
 
 ## Machine review recovery
 
-`/mcp/recovery` is a separate Streamable HTTP endpoint. It is off unless
-`auth.reviewRecovery` is configured, and exposes only `recover_review`.
+`/mcp/recovery` is a separate Streamable HTTP endpoint on its own HTTPS
+listener. Use the same base path as the dashboard URL, if it has one.
+The dashboard listener never serves the recovery endpoint.
+Recovery is off unless `auth.reviewRecovery` is configured, and exposes
+only `recover_review`.
 Use a dedicated bearer credential held by the machine or its gateway.
 Dashboard sessions and personal API tokens cannot use it, and the recovery
 token cannot use `/mcp`.
@@ -107,6 +110,9 @@ auth:
     author: automation-bot
     baseRef: main
     repositories: [owner/repo]
+    listenAddr: ":8443"
+    tlsCertFile: /certs/tls.crt
+    tlsKeyFile: /certs/tls.key
 ```
 
 Set the environment variable to a credential whose prefix is
@@ -116,6 +122,11 @@ single author and base branch. Open, non-draft pull requests from a branch
 in the same repository are eligible for a review. Normal review filters
 and limits still apply. Recovery does not use or change approvals and does
 not apply fixes.
+
+Mount the certificate chain and its matching private key as PEM files. The
+server loads the pair and binds the HTTPS port before it is ready. Restart
+the server after changing the certificate or key. Configure the client or
+gateway to verify the certificate's name and trust chain.
 
 Call `recover_review` with `forge: "forgejo"`, `repository`, `number`,
 the full lowercase `expectedHead` commit SHA, and an opaque `requestId`.

@@ -4,8 +4,10 @@ import (
 	"crypto/subtle"
 	"errors"
 	"fmt"
+	"net"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/go-git/go-git/v6/plumbing"
@@ -26,11 +28,22 @@ type ReviewRecovery struct {
 	Repositories []string  `yaml:"repositories"`
 	Author       string    `yaml:"author"`
 	BaseRef      string    `yaml:"baseRef"`
+	ListenAddr   string    `yaml:"listenAddr"`
+	TLSCertFile  string    `yaml:"tlsCertFile"`
+	TLSKeyFile   string    `yaml:"tlsKeyFile"`
 
 	token Secret
 }
 
 func (r *ReviewRecovery) resolve(s *secrets) error {
+	if _, port, err := net.SplitHostPort(r.ListenAddr); err != nil {
+		return errors.New("configfile: auth.reviewRecovery.listenAddr must be a host:port address")
+	} else if _, err := strconv.ParseUint(port, 10, 16); err != nil {
+		return errors.New("configfile: auth.reviewRecovery.listenAddr must use a numeric TCP port")
+	}
+	if strings.TrimSpace(r.TLSCertFile) == "" || strings.TrimSpace(r.TLSKeyFile) == "" {
+		return errors.New("configfile: auth.reviewRecovery requires tlsCertFile and tlsKeyFile")
+	}
 	if !recoveryName.MatchString(r.Author) || r.Author == "." || r.Author == ".." {
 		return errors.New("configfile: auth.reviewRecovery.author must be an exact Forgejo login")
 	}

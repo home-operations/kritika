@@ -47,12 +47,19 @@ func (e *apiEnv) token(subject string, g store.SessionGrant, expires *time.Time)
 }
 
 // bearer sends every request with a bearer token.
-type bearer struct{ token string }
+type bearer struct {
+	token     string
+	transport http.RoundTripper
+}
 
 func (b bearer) RoundTrip(r *http.Request) (*http.Response, error) {
 	r = r.Clone(r.Context())
 	r.Header.Set("Authorization", "Bearer "+b.token)
-	return http.DefaultTransport.RoundTrip(r)
+	transport := b.transport
+	if transport == nil {
+		transport = http.DefaultTransport
+	}
+	return transport.RoundTrip(r)
 }
 
 // mcpSession connects an MCP client to the endpoint with token.

@@ -131,7 +131,7 @@ func (s *Server) Handler() http.Handler {
 	// A fingerprinted asset is the same for everyone. Resolving the session
 	// cookie that every one of them carries only costs database round trips.
 	return s.accessLog(s.recoverer(securityHeaders(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if strings.HasPrefix(r.URL.Path, assets) || r.URL.Path == s.basePath+recoveryPath {
+		if strings.HasPrefix(r.URL.Path, assets) {
 			h.ServeHTTP(w, r)
 			return
 		}
@@ -157,7 +157,6 @@ func (s *Server) routes() http.Handler {
 	signIn.HandleFunc("/", s.notFound)
 
 	mcpHandler := s.mcpHandler()
-	recoveryHandler := s.recoveryHandler()
 	ui := s.uiHandler()
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch {
@@ -167,9 +166,9 @@ func (s *Server) routes() http.Handler {
 		case r.URL.Path == mcpPath:
 			w.Header().Set("Cache-Control", "no-store")
 			mcpHandler.ServeHTTP(w, r)
-		case r.URL.Path == recoveryPath:
+		case strings.HasPrefix(r.URL.Path, mcpPath+"/"):
 			w.Header().Set("Cache-Control", "no-store")
-			recoveryHandler.ServeHTTP(w, r)
+			http.NotFound(w, r)
 		case strings.HasPrefix(r.URL.Path, "/api/"):
 			w.Header().Set("Cache-Control", "no-store")
 			apiHandler.ServeHTTP(w, r)

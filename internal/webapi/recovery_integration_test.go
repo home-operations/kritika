@@ -81,23 +81,29 @@ forgejo:
 	f := &recoveryForge{pulls: map[int]forge.OpenPullRequest{}}
 	srv := New(Config{Store: st, Current: current, Auth: h, WebURL: webURL, Logger: logger,
 		ReviewRecovery: &ReviewRecovery{Forges: f, Queue: queue}})
-	server := httptest.NewServer(srv.Handler())
-	t.Cleanup(server.Close)
+	public := httptest.NewServer(srv.Handler())
+	t.Cleanup(public.Close)
+	recovery := httptest.NewTLSServer(srv.RecoveryHandler())
+	t.Cleanup(recovery.Close)
 	e := &apiEnv{t: t, st: st, owner: owner, file: cfg}
 	admin := e.token("recovery-dashboard-admin", store.SessionGrant{Role: store.RoleAdmin}, nil)
 	client := mcp.NewClient(&mcp.Implementation{Name: "gateway-fixture"}, nil)
-	connect := func(token, path string) (*mcp.ClientSession, error) {
+	connect := func(server *httptest.Server, token, endpoint string) (*mcp.ClientSession, error) {
+		transport := server.Client().Transport
 		return client.Connect(ctx, &mcp.StreamableClientTransport{
-			Endpoint: server.URL + path, HTTPClient: &http.Client{Transport: bearer{token: token}},
+			Endpoint: server.URL + endpoint, HTTPClient: &http.Client{Transport: bearer{token: token, transport: transport}},
 		}, &mcp.ClientSessionOptions{ProtocolVersion: "2025-11-25"})
 	}
-	for _, tt := range []struct{ token, path string }{{admin, recoveryPath}, {recoveryTestToken, mcpPath}} {
-		if cs, err := connect(tt.token, tt.path); err == nil {
+	for _, tt := range []struct {
+		server          *httptest.Server
+		token, endpoint string
+	}{{recovery, admin, recoveryPath}, {public, recoveryTestToken, mcpPath}, {public, recoveryTestToken, recoveryPath}} {
+		if cs, err := connect(tt.server, tt.token, tt.endpoint); err == nil {
 			_ = cs.Close()
-			t.Fatalf("the other endpoint's credential signed in to %s", tt.path)
+			t.Fatalf("unexpected sign-in to %s", tt.endpoint)
 		}
 	}
-	session, err := connect(recoveryTestToken, recoveryPath)
+	session, err := connect(recovery, recoveryTestToken, recoveryPath)
 	if err != nil {
 		t.Fatal(err)
 	}

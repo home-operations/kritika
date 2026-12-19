@@ -54,6 +54,9 @@ auth:
     author: automation-bot
     baseRef: main
     repositories: [rr/widgets]
+    listenAddr: ":8443"
+    tlsCertFile: /certs/tls.crt
+    tlsKeyFile: /certs/tls.key
 forgejo:
   rr-connection:
     host: forge.example.com

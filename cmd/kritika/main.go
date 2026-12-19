@@ -156,9 +156,12 @@ func run() (err error) {
 	// that does not load ends the process before the replica is ever ready. A
 	// rollout then stops at it with the previous pods serving.
 	var file *configfile.File
-	var public *server.Switch
+	var public, recovery *server.Switch
 	if command == config.CommandServe {
 		if file, err = loadConfig(cfg); err != nil {
+			return err
+		}
+		if recovery, err = startRecovery(ctx, g, file.Auth.ReviewRecovery, logger); err != nil {
 			return err
 		}
 		public = server.NewSwitch(server.Starting())
@@ -176,7 +179,7 @@ func run() (err error) {
 		return err
 	}
 
-	if err := serve(ctx, g, st, cfg, file, public, mgmt.Registry(), logger); err != nil {
+	if err := serve(ctx, g, st, cfg, file, public, recovery, mgmt.Registry(), logger); err != nil {
 		return err
 	}
 	mgmt.SetReady(true)
@@ -195,7 +198,7 @@ func run() (err error) {
 // the job queues. When serve returns, public serves the webhooks and the
 // dashboard.
 func serve(
-	ctx context.Context, g *errgroup.Group, st *store.Store, cfg *config.Config, file *configfile.File, public *server.Switch,
+	ctx context.Context, g *errgroup.Group, st *store.Store, cfg *config.Config, file *configfile.File, public, recovery *server.Switch,
 	reg *prometheus.Registry, logger *slog.Logger,
 ) error {
 	drift := server.NewConfigDriftGauge(reg)
@@ -264,7 +267,7 @@ func serve(
 	} else {
 		logger.Warn("no owner DSN configured; this replica can never migrate or apply configuration")
 	}
-	if err := startPublic(ctx, g, st, cfg, current, inserter, svc, forges, m, public, logger); err != nil {
+	if err := startPublic(ctx, g, st, cfg, current, inserter, svc, forges, m, public, recovery, logger); err != nil {
 		return err
 	}
 	return startWorker(ctx, g, st, cfg, current, exec, forges, m, logger)
@@ -292,7 +295,7 @@ func loadConfig(cfg *config.Config) (*configfile.File, error) {
 // starting page.
 func startPublic(
 	ctx context.Context, g *errgroup.Group, st *store.Store, cfg *config.Config, current *configfile.Current,
-	inserter *river.Client[pgx.Tx], svc *ingest.Service, forges *worker.ForgeCache, m *metrics.Metrics, public *server.Switch,
+	inserter *river.Client[pgx.Tx], svc *ingest.Service, forges *worker.ForgeCache, m *metrics.Metrics, public, recovery *server.Switch,
 	logger *slog.Logger,
 ) error {
 	hooks := ingest.NewHandler(current, svc, logger.With("listener", "hooks"))
@@ -310,6 +313,9 @@ func startPublic(
 		WebURL: cfg.WebURLParsed(), Version: version, Logger: webLogger, Actions: webapi.JobActions{Queue: inserter}, Env: cfg.Env(),
 		ReviewRecovery: &webapi.ReviewRecovery{Forges: forges, Queue: inserter},
 	})
+	if recovery != nil {
+		recovery.Set(api.RecoveryHandler())
+	}
 	g.Go(func() error { return api.Run(server.Lingering(ctx, tuning.Get().Process.Linger)) })
 	// The keys for the verification of every Forgejo connection's tokens. They
 	// are read from the configuration on each request, so a rotated key is

@@ -84,19 +84,25 @@ func (m *Management) Run(ctx context.Context) error {
 // connection. There is no write timeout, because a write timeout cuts the
 // event streams.
 func Serve(ctx context.Context, addr string, h http.Handler, drain time.Duration, logger *slog.Logger) error {
+	srv := newHTTPServer(h)
+	srv.Addr = addr
+	logger.Info("listening", "addr", addr)
+	return serveUntil(ctx, srv, srv.ListenAndServe, drain, logger)
+}
+
+func newHTTPServer(h http.Handler) *http.Server {
 	t := tuning.Get().Server
-	srv := &http.Server{
-		Addr:              addr,
+	return &http.Server{
 		Handler:           h,
 		ReadHeaderTimeout: t.ReadHeaderTimeout,
 		ReadTimeout:       t.ReadTimeout,
 		IdleTimeout:       t.IdleTimeout,
 	}
+}
+
+func serveUntil(ctx context.Context, srv *http.Server, listen func() error, drain time.Duration, logger *slog.Logger) error {
 	errc := make(chan error, 1)
-	go func() {
-		logger.Info("listening", "addr", addr)
-		errc <- srv.ListenAndServe()
-	}()
+	go func() { errc <- listen() }()
 	select {
 	case err := <-errc:
 		if errors.Is(err, http.ErrServerClosed) {

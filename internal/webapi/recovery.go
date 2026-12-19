@@ -56,14 +56,20 @@ const (
 
 type recoveryConfigKey struct{}
 
-func (s *Server) recoveryHandler() http.Handler {
+// RecoveryHandler serves only the recovery tool, on a dedicated TLS listener.
+func (s *Server) RecoveryHandler() http.Handler {
 	srv := mcp.NewServer(&mcp.Implementation{Name: "kritika-recovery", Version: s.version}, nil)
 	mcp.AddTool(srv, &mcp.Tool{
 		Name: "recover_review", Description: "Request one recovery review for the exact head of an eligible Forgejo pull request.",
 		Annotations: &mcp.ToolAnnotations{IdempotentHint: true},
 	}, s.recoverReviewTool)
 	transport := s.mcpTransport(srv)
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	h := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "no-store")
+		if r.TLS == nil || r.URL.Path != s.basePath+recoveryPath {
+			http.NotFound(w, r)
+			return
+		}
 		file := s.current.Get()
 		if s.recovery == nil || file.Auth.ReviewRecovery == nil {
 			http.NotFound(w, r)
@@ -76,6 +82,7 @@ func (s *Server) recoveryHandler() http.Handler {
 		}
 		transport.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), recoveryConfigKey{}, file)))
 	})
+	return s.accessLog(s.recoverer(securityHeaders(h)))
 }
 
 func (s *Server) recoverReviewTool(
