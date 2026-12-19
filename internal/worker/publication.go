@@ -84,8 +84,10 @@ func (w *publicationWorker) resumePublication(ctx context.Context, job *river.Jo
 	// anything is delivered: the approval reads the row. Whether the
 	// review began on an open pull request, which is what decides the
 	// status, the checkpoint knows, below.
-	if _, err := w.refreshPullRequest(ctx, client, job.Args.AccountID, p.pr, logger); err != nil {
-		return true, err
+	if job.Args.Trigger != jobs.TriggerRecovery {
+		if _, err := w.refreshPullRequest(ctx, client, job.Args.AccountID, p.pr, logger); err != nil {
+			return true, err
+		}
 	}
 	answer, err := p.restore(saved.Payload)
 	if err != nil {
@@ -216,7 +218,7 @@ func (w *publicationWorker) publicationEnded(ctx context.Context, job *river.Job
 // later cancellation. It also makes sure that no newer head or review
 // overtook the review meanwhile.
 func (p *publishPhase) preparationCurrent(ctx context.Context) error {
-	return p.w.Store.WithAccount(ctx, p.account.ID(), func(tx pgx.Tx) error {
+	err := p.w.Store.WithAccount(ctx, p.account.ID(), func(tx pgx.Tx) error {
 		saved, err := store.ReadPublication(ctx, tx, p.jobID)
 		if err != nil {
 			return err
@@ -237,6 +239,10 @@ func (p *publishPhase) preparationCurrent(ctx context.Context) error {
 		}
 		return errSuperseded
 	})
+	if err != nil {
+		return err
+	}
+	return p.recoveryCurrent(ctx)
 }
 
 func (p *publishPhase) deliver(job context.Context, answer *publicationAnswer) (store.ReviewStatus, error) {
@@ -304,6 +310,15 @@ func (p *publishPhase) deliverLocked(lockCtx context.Context, answer *publicatio
 		notes = append(notes, pauseNote)
 	}
 	commentID, inline, err := p.writeBack(ctx, res, unanchored, answer.Model, append(notes, p.repoNotes...))
+	if err == nil {
+		err = p.recoveryCurrent(ctx)
+	}
+	if errors.Is(err, errSuperseded) {
+		_, err := p.w.endReview(ctx, p.account.ID(), p.reviewID, store.ReviewEnd{
+			Status: store.ReviewSuperseded, OnlyUnfinished: true,
+		})
+		return store.ReviewSuperseded, err
+	}
 	if err != nil {
 		return "", err
 	}
@@ -311,9 +326,22 @@ func (p *publishPhase) deliverLocked(lockCtx context.Context, answer *publicatio
 	// outcome has its own bound, while the publication lock is still held.
 	fctx, finish := context.WithTimeout(lockCtx, tuning.Get().Worker.DetachTimeout)
 	defer finish()
-	completed := false
+	completed, superseded := false, false
 	persistDone := p.timeStage("persist")
 	err = p.w.Store.WithAccount(fctx, p.account.ID(), func(tx pgx.Tx) error {
+		if p.trigger == jobs.TriggerRecovery {
+			// Ingestion can advance the stored head while forge calls run.
+			// Do not count this review against the new head's pause budget.
+			pull, err := store.LockRecoveryPull(fctx, tx, p.pr.repositoryID, p.pr.number)
+			if err != nil {
+				return err
+			}
+			if !pull.Current(p.pr.headSHA) {
+				superseded = true
+				_, err := store.EndReview(fctx, tx, p.reviewID, store.ReviewEnd{Status: store.ReviewSuperseded, OnlyUnfinished: true})
+				return err
+			}
+		}
 		var err error
 		completed, err = store.CompletePublication(fctx, tx, store.ReviewResult{
 			AccountID: p.account.ID(), ReviewID: p.reviewID, PullRequestID: p.pr.id,
@@ -334,6 +362,9 @@ func (p *publishPhase) deliverLocked(lockCtx context.Context, answer *publicatio
 		return nil
 	})
 	persistDone()
+	if superseded && err == nil {
+		return store.ReviewSuperseded, nil
+	}
 	if err != nil || !completed {
 		return "", err
 	}

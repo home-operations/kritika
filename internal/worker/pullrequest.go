@@ -42,7 +42,7 @@ type pullRequest struct {
 // the review. A manual re-run bypasses the skip: the human asked for it, so
 // an identical bot patch is reviewed again rather than deduped away.
 func (pr *pullRequest) dedupesBotPatch(trigger string) bool {
-	return pr.authorIsBot && trigger != jobs.TriggerManual
+	return pr.authorIsBot && !jobs.RechecksPatch(trigger)
 }
 
 // ownerRepo splits the repository's full name as the forge client takes it.

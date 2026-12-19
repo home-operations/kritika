@@ -3,7 +3,7 @@ title: MCP endpoint
 ---
 
 kritika serves a read-only [Model Context Protocol](https://modelcontextprotocol.io)
-endpoint. A coding agent can use it to read kritika's reviews, findings,
+endpoint at `/mcp`. A coding agent can use it to read kritika's reviews, findings,
 rules and follow-ups instead of scraping forge comments. An agent can make
 sure that the newest review covered its latest push. It can also read each
 finding's prompt for a coding agent, or see which findings and rules keep
@@ -62,7 +62,9 @@ them:
 
 - "Did kritika review my last push to owner/repo#123?" `get_pull` reports
   the pull request's `headSha` and each review's. When the newest review's
-  value matches and its `status` is `completed`, the push was reviewed.
+  value matches, its `status` is `completed` and its `partial` is `false`,
+  the push has complete recorded coverage. Both `get_pull` and `get_review`
+  return `partial` explicitly. A completed review can be partial.
   Otherwise, `job` is the pull request's newest unfinished review job. It
   says whether a review is waiting, running or retrying, and after what
   error. Its own `headSha` says which commit it is for. A review's `status`,
@@ -89,6 +91,55 @@ them:
 - "Why did the bot not answer my mention?" `list_followups` reports each
   follow-up's `status`, one of `answered`, `ignored` or `failed`, and its
   `reason`.
+
+## Machine review recovery
+
+`/mcp/recovery` is a separate Streamable HTTP endpoint. It is off unless
+`auth.reviewRecovery` is configured, and exposes only `recover_review`.
+Use a dedicated bearer credential held by the machine or its gateway.
+Dashboard sessions and personal API tokens cannot use it, and the recovery
+token cannot use `/mcp`.
+
+```yaml
+auth:
+  reviewRecovery:
+    token: { env: KRITIKA_REVIEW_RECOVERY_TOKEN }
+    author: automation-bot
+    baseRef: main
+    repositories: [owner/repo]
+```
+
+Set the environment variable to a credential whose prefix is
+`kritika_recovery_`, followed by 43 to 128 URL-safe characters. Use a
+cryptographically random suffix. List exact Forgejo repositories for a
+single author and base branch. Open, non-draft pull requests from a branch
+in the same repository are eligible for a review. Normal review filters
+and limits still apply. Recovery does not use or change approvals and does
+not apply fixes.
+
+Call `recover_review` with `forge: "forgejo"`, `repository`, `number`,
+the full lowercase `expectedHead` commit SHA, and an opaque `requestId`.
+The result contains `headSha` and one of these outcomes:
+
+| Outcome             | Meaning                                                                                                                                                  |
+| ------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `queued`            | One full review was queued for the requested head.                                                                                                       |
+| `already_requested` | Kritika already accepted a recovery for this PR and head. Different request IDs do not buy another attempt.                                              |
+| `ineligible`        | The pull request or its structured review evidence does not warrant recovery. An exact completed review with full coverage counts even after a rollback. |
+| `head_changed`      | The live head differs; `headSha` is the head Forgejo just returned.                                                                                      |
+| `busy`              | A review is already active or the stored PR has not settled on the live head.                                                                            |
+
+`queued` is not a review result. Check `get_pull` and `get_review` with
+the separate read credential. Use structured head and coverage as evidence.
+An older file URL in a summary may be a carried finding whose line belongs
+to the earlier commit.
+
+Enable the recovery configuration after upgrading the server. The database
+migration adds a table and leaves existing reviews in place. To roll back
+to a version without recovery, remove `auth.reviewRecovery` before starting
+that version. Leave the migration and its data in place: older workers do
+not consume the recovery queue, and the same PR and head remain deduplicated
+after a later upgrade.
 
 ## Compared with reading the comments
 

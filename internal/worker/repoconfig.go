@@ -215,7 +215,7 @@ func (w *Review) skipByRepo(
 		}); err != nil {
 			return nil, true, err
 		}
-		judged.Event = e.args.Trigger
+		judged.Event = jobs.PolicyTrigger(e.args.Trigger)
 		vars, err := judged.Vars()
 		if err != nil {
 			return nil, true, err
@@ -295,6 +295,6 @@ func filterVars(ctx context.Context, tx pgx.Tx, prID, trigger string) (map[strin
 	if err != nil {
 		return nil, err
 	}
-	pr.Event = trigger
+	pr.Event = jobs.PolicyTrigger(trigger)
 	return pr.Vars()
 }

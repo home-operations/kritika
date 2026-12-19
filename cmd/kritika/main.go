@@ -308,6 +308,7 @@ func startPublic(
 	api := webapi.New(webapi.Config{
 		Store: st, Current: current, Auth: authHandler, UI: web.FS(),
 		WebURL: cfg.WebURLParsed(), Version: version, Logger: webLogger, Actions: webapi.JobActions{Queue: inserter}, Env: cfg.Env(),
+		ReviewRecovery: &webapi.ReviewRecovery{Forges: forges, Queue: inserter},
 	})
 	g.Go(func() error { return api.Run(server.Lingering(ctx, tuning.Get().Process.Linger)) })
 	// The keys for the verification of every Forgejo connection's tokens. They
@@ -469,6 +470,7 @@ func workerQueues(cfg *config.Config) map[string]river.QueueConfig {
 		jobs.QueueReview:      {MaxWorkers: cfg.ReviewWorkers},
 		jobs.QueuePrepare:     {MaxWorkers: cfg.ReviewWorkers},
 		jobs.QueuePublish:     {MaxWorkers: cfg.ReviewWorkers},
+		jobs.QueueRecovery:    {MaxWorkers: 1},
 		jobs.QueueFollowUp:    {MaxWorkers: cfg.ReviewWorkers},
 		jobs.QueueThread:      {MaxWorkers: cfg.ThreadWorkers},
 		jobs.QueueIndex:       {MaxWorkers: cfg.IndexWorkers},

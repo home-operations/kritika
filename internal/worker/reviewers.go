@@ -197,7 +197,7 @@ func (w *Review) readPull(ctx context.Context, accountID, prID, trigger string) 
 		return repoconfig.PullRequest{}, nil, err
 	}
 	judged := pull
-	judged.Event = trigger
+	judged.Event = jobs.PolicyTrigger(trigger)
 	vars, err := judged.Vars()
 	return pull, vars, err
 }

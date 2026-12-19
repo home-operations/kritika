@@ -319,7 +319,7 @@ func (w *Review) agentPrompt(
 		// runner cuts the body. So a rule applies as it will when the worker
 		// reads the run.
 		judged := p.PullRequest
-		judged.Event = trigger
+		judged.Event = jobs.PolicyTrigger(trigger)
 		vars, err := judged.Vars()
 		if err != nil {
 			return err
@@ -335,7 +335,7 @@ func (w *Review) agentPrompt(
 		// The runner owns the conditions that only the diff can judge. It
 		// judges them with the review's trigger as the event. A review that
 		// someone asked for passes the admin's lists, whatever they say.
-		p.PullRequest.Event = trigger
+		p.PullRequest.Event = jobs.PolicyTrigger(trigger)
 		if trigger != jobs.TriggerManual && eff.Filters.NeedsDiff() {
 			p.Filters = append(p.Filters, eff.Filters)
 		}

@@ -34,6 +34,8 @@ func fixesSubject(head string) string { return fixesHeadline + " of " + review.S
 // that the fixes moved on from.
 func (p *publishPhase) approveAfterFixes(ctx context.Context, applied bool, note string, counts review.Counts) *review.Approval {
 	switch {
+	case p.trigger == jobs.TriggerRecovery:
+		return nil
 	case !p.settings.Review.Approve:
 		return nil
 	case applied:
@@ -59,6 +61,9 @@ func (p *publishPhase) approveAfterFixes(ctx context.Context, applied bool, note
 // applied says that the head moved on to the fixes, or may have. note says
 // what it did or why it applied nothing.
 func (p *publishPhase) applyFixes(ctx context.Context, findings []review.Finding) (applied bool, note string) {
+	if p.trigger == jobs.TriggerRecovery {
+		return false, ""
+	}
 	p.settleFixes(ctx)
 	if !p.settings.Review.Apply || p.pr.closed != "" {
 		return false, ""

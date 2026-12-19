@@ -6,6 +6,7 @@ package forge
 import (
 	"context"
 	"errors"
+	"strings"
 	"time"
 	"unicode/utf8"
 
@@ -29,6 +30,14 @@ type OpenPullRequest struct {
 	// request's diff as the forge counts it, lines and files. They are all
 	// zero when it was listed rather than read alone.
 	Additions, Deletions, ChangedFiles int
+}
+
+// CanRecover checks the live pull request attributes required by machine
+// recovery. A configured login is authoritative even when Forgejo represents
+// the automation account as an ordinary user.
+func (p OpenPullRequest) CanRecover(number int, grant *configfile.ReviewRecovery) bool {
+	return p.Number == number && p.State == "open" && !p.Merged && !p.Draft && !p.Fork &&
+		p.BaseRef == grant.BaseRef && strings.EqualFold(p.Author, grant.Author)
 }
 
 // Comment is a pull request comment as the forge holds it: a conversation

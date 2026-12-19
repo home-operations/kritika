@@ -197,7 +197,8 @@ func (h *Handler) RequireToken(next http.Handler) http.Handler {
 func (h *Handler) token(r *http.Request) (*Principal, bool, error) {
 	scheme, value, _ := strings.Cut(r.Header.Get("Authorization"), " ")
 	value = strings.TrimSpace(value)
-	if !strings.EqualFold(scheme, "Bearer") || !strings.HasPrefix(value, store.APITokenPrefix) {
+	if !strings.EqualFold(scheme, "Bearer") || !strings.HasPrefix(value, store.APITokenPrefix) ||
+		configfile.IsReviewRecoveryToken(value) {
 		return nil, false, nil
 	}
 	t, err := h.store.LookupAPIToken(r.Context(), value, h.now())

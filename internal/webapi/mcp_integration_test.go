@@ -228,7 +228,12 @@ func testMCPToolList(t *testing.T, cs *mcp.ClientSession) {
 // token of its member, cs.
 func testMCPPull(t *testing.T, e *apiEnv, cs *mcp.ClientSession) {
 	var p toolPull
-	e.noLeaks(t, callTool(t, cs, "get_pull", map[string]any{"repository": "wa/one", "number": 7}, &p))
+	pullArgs := map[string]any{"repository": "wa/one", "number": 7}
+	raw := callTool(t, cs, "get_pull", pullArgs, &p)
+	e.noLeaks(t, raw)
+	if !strings.Contains(raw, `"partial":false`) {
+		t.Error("get_pull omitted the explicit false coverage flag")
+	}
 	seeded := slices.IndexFunc(p.Reviews, func(v toolReview) bool { return v.ID == e.a.reviewID })
 	if p.Title != "PR of webapi-a" || p.HeadSHA != "head7" || seeded < 0 || p.Reviews[seeded].Status != store.ReviewCompleted ||
 		p.Reviews[seeded].HeadSHA != "head7" {
@@ -241,9 +246,22 @@ func testMCPPull(t *testing.T, e *apiEnv, cs *mcp.ClientSession) {
 		t.Errorf("followups = %+v", p.Followups)
 	}
 	var d toolReviewDetail
-	e.noLeaks(t, callTool(t, cs, "get_review", map[string]any{"repository": "wa/one", "reviewId": e.a.reviewID}, &d))
+	reviewArgs := map[string]any{"repository": "wa/one", "reviewId": e.a.reviewID}
+	raw = callTool(t, cs, "get_review", reviewArgs, &d)
+	e.noLeaks(t, raw)
+	if !strings.Contains(raw, `"partial":false`) {
+		t.Error("get_review omitted the explicit false coverage flag")
+	}
 	if d.ID != e.a.reviewID || d.Pull.Number != 7 || d.Summary == nil || d.Summary.Take != "ok" || len(d.Findings) != 2 {
 		t.Errorf("review = %+v", d)
+	}
+	e.exec(`UPDATE reviews SET partial = true WHERE id = $1`, e.a.reviewID)
+	t.Cleanup(func() { e.exec(`UPDATE reviews SET partial = false WHERE id = $1`, e.a.reviewID) })
+	if raw := callTool(t, cs, "get_pull", pullArgs, &p); !strings.Contains(raw, `"partial":true`) {
+		t.Error("get_pull did not report persisted partial coverage")
+	}
+	if raw := callTool(t, cs, "get_review", reviewArgs, &d); !strings.Contains(raw, `"partial":true`) {
+		t.Error("get_review did not report persisted partial coverage")
 	}
 }
 

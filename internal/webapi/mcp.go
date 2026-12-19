@@ -36,10 +36,10 @@ func (s *Server) mcpHandler() http.Handler {
 	srv := mcp.NewServer(&mcp.Implementation{Name: "kritika", Version: s.version}, &mcp.ServerOptions{Instructions: mcpInstructions})
 	readOnly := &mcp.ToolAnnotations{ReadOnlyHint: true, OpenWorldHint: new(false)}
 	mcp.AddTool(srv, &mcp.Tool{Name: "get_pull", Annotations: readOnly, Description: "A pull request and its reviews, newest first: " +
-		"each one's status, the head commit it reviewed, and why it was skipped or failed; its review job that has not finished, " +
+		"each one's status, head commit, whether coverage was partial, and why it was skipped or failed; its unfinished review job, " +
 		"if any; and the bot's follow-ups to @-mentions. Compare its headSha with its reviews' to see whether a push was reviewed."},
 		tool(s, s.getPullTool))
-	mcp.AddTool(srv, &mcp.Tool{Name: "get_review", Annotations: readOnly, Description: "One review: its summary and findings, " +
+	mcp.AddTool(srv, &mcp.Tool{Name: "get_review", Annotations: readOnly, Description: "One review: its coverage, summary and findings, " +
 		"each with where it is, why it matters, a suggested fix, a prompt for a coding agent, the rules it enforces, " +
 		"and what became of it: open, addressed or dismissed."},
 		tool(s, s.getReviewTool))
@@ -59,6 +59,10 @@ func (s *Server) mcpHandler() http.Handler {
 		"@-mentions in an account, or in one repository, newest first: who asked, where, and what came of it. " +
 		"Pass nextCursor back as cursor for the next page.", InputSchema: pagedSchema[followupsArgs]()},
 		tool(s, s.listFollowupsTool))
+	return s.auth.RequireToken(s.mcpTransport(srv))
+}
+
+func (s *Server) mcpTransport(srv *mcp.Server) http.Handler {
 	sdk := mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return srv }, &mcp.StreamableHTTPOptions{
 		Stateless:    true,
 		JSONResponse: true,
@@ -69,9 +73,9 @@ func (s *Server) mcpHandler() http.Handler {
 		// token every request needs.
 		DisableLocalhostProtection: true,
 	})
-	return s.auth.RequireToken(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		sdk.ServeHTTP(noStore{w}, r.WithContext(context.WithValue(r.Context(), requestKey{}, r.Context())))
-	}))
+	})
 }
 
 // requestKey holds, in a tool's context, the context of the request that
@@ -256,6 +260,7 @@ type toolReview struct {
 	Trigger    string             `json:"trigger"`
 	Scope      review.Scope       `json:"scope"`
 	HeadSHA    string             `json:"headSha"`
+	Partial    bool               `json:"partial"`
 	CreatedAt  time.Time          `json:"createdAt"`
 	FinishedAt *time.Time         `json:"finishedAt"`
 	SkipReason string             `json:"skipReason"`
@@ -266,7 +271,8 @@ type toolReview struct {
 func toolReviewOf(v store.ReviewRow) toolReview {
 	r := reviewItem(v)
 	return toolReview{
-		ID: r.ID, Status: r.Status, Trigger: r.Trigger, Scope: r.Scope, HeadSHA: r.HeadSHA, CreatedAt: r.CreatedAt, FinishedAt: r.FinishedAt,
+		ID: r.ID, Status: r.Status, Trigger: r.Trigger, Scope: r.Scope, HeadSHA: r.HeadSHA, Partial: v.Partial,
+		CreatedAt: r.CreatedAt, FinishedAt: r.FinishedAt,
 		SkipReason: r.SkipReason, Error: r.Error, Confidence: r.Confidence,
 	}
 }

@@ -101,9 +101,8 @@ func enqueueFresh(
 	// Without the lock, two re-runs of one pull request at once each see the
 	// other's job as not yet committed. The lock makes the second wait and see
 	// it.
-	key := "kritika:rerun:" + accountID + ":" + repositoryID + ":" + strconv.Itoa(number)
-	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`, key); err != nil {
-		return 0, fmt.Errorf("jobs: lock pull request: %w", err)
+	if err := LockRerun(ctx, tx, accountID, repositoryID, number); err != nil {
+		return 0, err
 	}
 	// A push's review still waiting its settle is not one to stand in for
 	// a review someone asks for now: the request takes its place.
@@ -145,6 +144,31 @@ func enqueueFresh(
 		return 0, fmt.Errorf("jobs: enqueue rerun: %w", err)
 	}
 	return res.Job.ID, nil
+}
+
+// LockRerun serializes manual, label and recovery enqueue decisions for a
+// pull request within their transactions.
+func LockRerun(ctx context.Context, tx pgx.Tx, accountID, repositoryID string, number int) error {
+	key := "kritika:rerun:" + accountID + ":" + repositoryID + ":" + strconv.Itoa(number)
+	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`, key); err != nil {
+		return fmt.Errorf("jobs: lock pull request: %w", err)
+	}
+	return nil
+}
+
+// EnqueueRecovery inserts a job for the exact head the request admitted.
+// It does not cancel other work or look up a replacement head.
+func EnqueueRecovery(
+	ctx context.Context, tx pgx.Tx, c *river.Client[pgx.Tx], accountID, repositoryID string, number int, head string,
+) error {
+	_, err := c.InsertTx(ctx, tx, ReviewArgs{
+		AccountID: accountID, RepositoryID: repositoryID, Number: number, HeadSHA: head,
+		Trigger: TriggerRecovery, Request: TriggerRecovery,
+	}, nil)
+	if err != nil {
+		return fmt.Errorf("jobs: enqueue recovery: %w", err)
+	}
+	return nil
 }
 
 // cancelWaiting cancels the review jobs of the head that a push queued and
@@ -197,12 +221,18 @@ func HeadQueued(ctx context.Context, tx pgx.Tx, accountID, repositoryID string, 
 // PullQueued reports whether a review job for any head of the pull request
 // has yet to finish.
 func PullQueued(ctx context.Context, tx pgx.Tx, accountID, repositoryID string, number int) (bool, error) {
+	return OtherPullQueued(ctx, tx, accountID, repositoryID, number, 0)
+}
+
+// OtherPullQueued reports unfinished review jobs except the given job.
+func OtherPullQueued(ctx context.Context, tx pgx.Tx, accountID, repositoryID string, number int, jobID int64) (bool, error) {
 	var queued bool
 	err := tx.QueryRow(ctx, `SELECT EXISTS (
 		SELECT 1 FROM river_job
 		WHERE kind IN ($4, 'review_prepare', 'review_publish') AND state IN (`+LiveStatesSQL()+`)
-			AND args->>'account_id' = $1::text AND args->>'repository_id' = $2::text AND (args->>'number')::int = $3)`,
-		accountID, repositoryID, number, ReviewArgs{}.Kind()).Scan(&queued)
+			AND args->>'account_id' = $1::text AND args->>'repository_id' = $2::text AND (args->>'number')::int = $3
+			AND id <> $5)`,
+		accountID, repositoryID, number, ReviewArgs{}.Kind(), jobID).Scan(&queued)
 	if err != nil {
 		return false, fmt.Errorf("jobs: look up queued reviews: %w", err)
 	}

@@ -36,6 +36,8 @@ type Config struct {
 	// Actions queues re-runs, cancels and reindexes. A nil value disables
 	// them.
 	Actions Actions
+	// ReviewRecovery wires the queue and live forge reads for machine recovery.
+	ReviewRecovery *ReviewRecovery
 	// Version is the build's version, shown by /api/v1/meta.
 	Version string
 	// UI is the built dashboard, served under the base path. A nil value
@@ -62,6 +64,7 @@ type Server struct {
 	current   *configfile.Current
 	auth      *auth.Handler
 	actions   Actions
+	recovery  *ReviewRecovery
 	version   string
 	webURL    *url.URL
 	ui        fs.FS
@@ -89,7 +92,7 @@ func New(cfg Config) *Server {
 	h := newHub(cfg.Current, cfg.Logger, entry)
 	h.stands = cfg.Auth.Stands
 	return &Server{
-		store: cfg.Store, current: cfg.Current, auth: cfg.Auth, actions: cfg.Actions, version: cfg.Version,
+		store: cfg.Store, current: cfg.Current, auth: cfg.Auth, actions: cfg.Actions, recovery: cfg.ReviewRecovery, version: cfg.Version,
 		webURL: cfg.WebURL, ui: cfg.UI, basePath: strings.TrimRight(cfg.WebURL.Path, "/"),
 		logger: cfg.Logger, now: cfg.Now, hub: h, env: cfg.Env,
 		githubAPI: cfg.GitHubAPI,
@@ -128,7 +131,7 @@ func (s *Server) Handler() http.Handler {
 	// A fingerprinted asset is the same for everyone. Resolving the session
 	// cookie that every one of them carries only costs database round trips.
 	return s.accessLog(s.recoverer(securityHeaders(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if strings.HasPrefix(r.URL.Path, assets) {
+		if strings.HasPrefix(r.URL.Path, assets) || r.URL.Path == s.basePath+recoveryPath {
 			h.ServeHTTP(w, r)
 			return
 		}
@@ -154,6 +157,7 @@ func (s *Server) routes() http.Handler {
 	signIn.HandleFunc("/", s.notFound)
 
 	mcpHandler := s.mcpHandler()
+	recoveryHandler := s.recoveryHandler()
 	ui := s.uiHandler()
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch {
@@ -163,6 +167,9 @@ func (s *Server) routes() http.Handler {
 		case r.URL.Path == mcpPath:
 			w.Header().Set("Cache-Control", "no-store")
 			mcpHandler.ServeHTTP(w, r)
+		case r.URL.Path == recoveryPath:
+			w.Header().Set("Cache-Control", "no-store")
+			recoveryHandler.ServeHTTP(w, r)
 		case strings.HasPrefix(r.URL.Path, "/api/"):
 			w.Header().Set("Cache-Control", "no-store")
 			apiHandler.ServeHTTP(w, r)

@@ -528,6 +528,9 @@ func (p *publishPhase) writeBack(
 	if err != nil {
 		return 0, nil, fmt.Errorf("worker: read the fixes on the head: %w", err)
 	}
+	if err := p.recoveryCurrent(ctx); err != nil {
+		return 0, nil, err
+	}
 	ids, err := p.postInlineAndStatus(ctx, inline, counts.Total(), held)
 	switch {
 	case ids == nil:
@@ -553,6 +556,9 @@ func (p *publishPhase) writeBack(
 		data.Result = res
 		body, _ = review.RenderSummary(ctx, p.templates, data)
 		defer p.timeStage("forge_summary_update")()
+		if err := p.recoveryCurrent(ctx); err != nil {
+			return 0, nil, err
+		}
 		if err := p.client.UpdateComment(ctx, owner, repo, commentID, body); err != nil {
 			p.logger.Warn("summary not rewritten with its threads and approval", "error", err)
 		}
@@ -656,34 +662,6 @@ func reportedSet(findings []review.Finding) map[string]bool {
 	return set
 }
 
-// resolveThreads resolves the threads of the findings this review found
-// gone or settled as answered, so the forge agrees with the review. With
-// onlyOwn, the forge client leaves a thread someone else wrote in open: an
-// answered one has their reply, and resolves as the dismiss command resolves
-// it. Best effort, like the inline review. It returns the ids of the threads
-// it resolved.
-func (p *publishPhase) resolveThreads(ctx context.Context, ids []int64, onlyOwn bool) map[int64]bool {
-	resolved := make(map[int64]bool, len(ids))
-	if len(ids) == 0 {
-		return resolved
-	}
-	defer p.timeStage("forge_resolve_threads")()
-	owner, repo := p.pr.ownerRepo()
-	for _, id := range ids {
-		ok, err := p.client.ResolveThread(ctx, owner, repo, p.pr.number, id, onlyOwn)
-		switch {
-		case errors.Is(err, forge.ErrUnsupported):
-			return resolved
-		case err != nil:
-			p.logger.Warn("finding's thread not resolved", "comment", id, "error", err)
-		case ok:
-			p.logger.Info("finding's thread resolved", "comment", id)
-			resolved[id] = true
-		}
-	}
-	return resolved
-}
-
 // upsertSticky edits the pull request's sticky comment to body and returns
 // its id. It creates the comment the first time.
 func (p *publishPhase) upsertSticky(ctx context.Context, body string) (int64, error) {
@@ -707,6 +685,9 @@ func (p *publishPhase) writeSticky(ctx context.Context, stored int64, body strin
 	defer p.timeStage("forge_sticky")()
 	owner, repo := p.pr.ownerRepo()
 	if stored != 0 {
+		if err := p.recoveryCurrent(ctx); err != nil {
+			return 0, err
+		}
 		err := p.client.UpdateComment(ctx, owner, repo, stored, body)
 		if err == nil {
 			return stored, nil
@@ -722,6 +703,9 @@ func (p *publishPhase) writeSticky(ctx context.Context, stored int64, body strin
 	}
 	commentID, err := p.client.FindComment(ctx, owner, repo, p.pr.number, login, review.Marker(p.pr.number))
 	if err != nil {
+		return 0, err
+	}
+	if err := p.recoveryCurrent(ctx); err != nil {
 		return 0, err
 	}
 	if commentID != 0 {

@@ -20,6 +20,7 @@ const (
 	QueueReview      = "review"
 	QueuePrepare     = "review_prepare"
 	QueuePublish     = "review_publish"
+	QueueRecovery    = "review_recovery"
 	QueueFollowUp    = "followup"
 	QueueThread      = "thread"
 	QueueIndex       = "index"
@@ -28,7 +29,7 @@ const (
 
 // Queues lists the queues whose backlog and pickup delay are monitored.
 func Queues() []string {
-	return []string{QueueReview, QueuePrepare, QueuePublish, QueueFollowUp, QueueThread, QueueIndex, QueueIndexUpdate}
+	return []string{QueueReview, QueuePrepare, QueuePublish, QueueRecovery, QueueFollowUp, QueueThread, QueueIndex, QueueIndexUpdate}
 }
 
 // ReviewKind reports whether a job owns a stage of a review.
@@ -41,10 +42,27 @@ func ReviewKind(kind string) bool {
 const TriggerSynchronize = "synchronize"
 
 // TriggerManual is the Trigger that a human-requested re-run carries. It is
-// the only trigger that the worker lets bypass the bot-author patch-id skip.
+// one trigger that the worker lets bypass the bot-author patch-id skip.
 // A review that replaces an undelivered manual one stands in for it (see
 // store.ReviewOwed).
 const TriggerManual = "manual"
+
+// TriggerRecovery requests full coverage of one explicitly authorized head.
+const TriggerRecovery = "recovery"
+
+// RechecksPatch reports whether a request needs a review even for a bot's
+// patch the worker has seen before.
+func RechecksPatch(trigger string) bool {
+	return trigger == TriggerManual || trigger == TriggerRecovery
+}
+
+// PolicyTrigger evaluates a recovery under the policy for reviewing a push.
+func PolicyTrigger(trigger string) string {
+	if trigger == TriggerRecovery {
+		return TriggerSynchronize
+	}
+	return trigger
+}
 
 // LabelChange reports whether trigger is a label added to or removed from
 // the pull request: the head is the one already judged, so only a filter
@@ -122,8 +140,8 @@ type ReviewArgs struct {
 func (ReviewArgs) Kind() string { return QueueReview }
 
 // InsertOpts implements river.JobArgsWithInsertOpts.
-func (ReviewArgs) InsertOpts() river.InsertOpts {
-	return river.InsertOpts{Queue: QueueReview, MaxAttempts: tuning.Get().Jobs.ReviewAttempts, UniqueOpts: river.UniqueOpts{ByArgs: true}}
+func (a ReviewArgs) InsertOpts() river.InsertOpts {
+	return reviewOpts(a.Trigger, QueueReview)
 }
 
 // PrepareArgs finalizes a saved runner answer. This includes merge and
@@ -135,8 +153,8 @@ type PrepareArgs struct {
 
 func (PrepareArgs) Kind() string { return QueuePrepare }
 
-func (PrepareArgs) InsertOpts() river.InsertOpts {
-	return river.InsertOpts{Queue: QueuePrepare, MaxAttempts: tuning.Get().Jobs.ReviewAttempts, UniqueOpts: river.UniqueOpts{ByArgs: true}}
+func (a PrepareArgs) InsertOpts() river.InsertOpts {
+	return reviewOpts(a.Trigger, QueuePrepare)
 }
 
 // PublishArgs delivers a finalized answer without calling a model.
@@ -144,8 +162,17 @@ type PublishArgs PrepareArgs
 
 func (PublishArgs) Kind() string { return QueuePublish }
 
-func (PublishArgs) InsertOpts() river.InsertOpts {
-	return river.InsertOpts{Queue: QueuePublish, MaxAttempts: tuning.Get().Jobs.ReviewAttempts, UniqueOpts: river.UniqueOpts{ByArgs: true}}
+func (a PublishArgs) InsertOpts() river.InsertOpts {
+	return reviewOpts(a.Trigger, QueuePublish)
+}
+
+func reviewOpts(trigger, queue string) river.InsertOpts {
+	// Older workers recognize the job kinds but lack the exact-head and
+	// scope checks. Keep every recovery stage on a queue they don't consume.
+	if trigger == TriggerRecovery {
+		queue = QueueRecovery
+	}
+	return river.InsertOpts{Queue: queue, MaxAttempts: tuning.Get().Jobs.ReviewAttempts, UniqueOpts: river.UniqueOpts{ByArgs: true}}
 }
 
 // FollowUpArgs answers one comment that addressed the bot, or, with Reply,

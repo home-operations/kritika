@@ -91,7 +91,7 @@ func (w *Review) afterRun(
 			if err := client.SetStatus(ctx, owner, repo, args.HeadSHA, state, "kritika: "+desc); err != nil {
 				logger.Warn("commit status not set", "error", err)
 			}
-			if eff.Review.Approve {
+			if eff.Review.Approve && args.Trigger != jobs.TriggerRecovery {
 				scope := judgeApproval(ctx, w.Store, args.AccountID, pr.id, args.Trigger, eff.Review, logger)
 				own, err := w.ownChanged(ctx, args.AccountID, runID, eff.Settings)
 				if err != nil {

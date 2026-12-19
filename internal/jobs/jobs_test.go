@@ -49,6 +49,7 @@ func TestThreadArgsUniqueTags(t *testing.T) {
 // before the field existed. A manual re-run must carry it. Otherwise two
 // re-runs of the same head collide.
 func TestJobArgs(t *testing.T) {
+	recovery := ReviewArgs{Trigger: TriggerRecovery, Request: TriggerRecovery}
 	tests := []struct {
 		name        string
 		args        river.JobArgs
@@ -61,6 +62,11 @@ func TestJobArgs(t *testing.T) {
 			wantKind: "review", wantQueue: QueueReview},
 		{name: "prepare", args: PrepareArgs{ReviewID: "review"}, wantKind: QueuePrepare, wantQueue: QueuePrepare},
 		{name: "publish", args: PublishArgs{ReviewID: "review"}, wantKind: QueuePublish, wantQueue: QueuePublish},
+		{name: "recover review", args: recovery, wantKind: QueueReview, wantQueue: QueueRecovery, wantRequest: true},
+		{name: "prepare recovery", args: PrepareArgs{ReviewArgs: recovery, ReviewID: "review"},
+			wantKind: QueuePrepare, wantQueue: QueueRecovery, wantRequest: true},
+		{name: "publish recovery", args: PublishArgs{ReviewArgs: recovery, ReviewID: "review"},
+			wantKind: QueuePublish, wantQueue: QueueRecovery, wantRequest: true},
 		{name: "manual review", args: ReviewArgs{AccountID: "t", RepositoryID: "r", Number: 1, HeadSHA: "abc", Trigger: TriggerManual,
 			Request: "11111111-1111-1111-1111-111111111111"}, wantKind: "review", wantQueue: QueueReview, wantRequest: true},
 		{name: "follow-up", args: FollowUpArgs{AccountID: "t", RepositoryID: "r", Number: 1, CommentID: 7},

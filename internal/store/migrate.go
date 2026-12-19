@@ -176,7 +176,7 @@ var appTableGrants = []struct{ privileges, tables string }{
 	{readWrite, "reviews, runner_runs, context_packs, findings, sticky_comments, usage"},
 	{readWrite, "index_runs, index_packs, index_staging, index_postings, followups, dismissals, poll_state"},
 	{"SELECT", "index_schema"},
-	{"SELECT, INSERT", "agent_runs, agent_conversations, similar_exclusions"},
+	{"SELECT, INSERT", "agent_runs, agent_conversations, similar_exclusions, review_recoveries"},
 	{"SELECT, INSERT, DELETE", "review_part_checkpoints"},
 	{readWrite, "gateway_tokens, job_heartbeats"},
 	// The web dashboard's own tables: all instance-level (no RLS, access

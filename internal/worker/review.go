@@ -152,6 +152,11 @@ func (w *Review) Work(ctx context.Context, job *river.Job[jobs.ReviewArgs]) (err
 		Head:  args.HeadSHA, Base: mergeBase, PriorHead: prior.headSHA, PriorChanged: prior.changed, PriorBase: prior.mergeBase,
 		Ignore: settings.Ignore, RepoFiles: eff.repoFiles(),
 	}
+	if args.Trigger == jobs.TriggerRecovery {
+		// Earlier findings are useful context, but their coverage cannot
+		// stand in for any part of the diff on a recovery run.
+		spec.PriorHead, spec.PriorChanged, spec.PriorBase = "", nil, ""
+	}
 	secrets := runspec.Secrets{GitToken: b.token}
 	secrets.ReportToken, err = w.Store.MintRunnerToken(ctx, args.AccountID, runID)
 	if err != nil {
@@ -160,7 +165,10 @@ func (w *Review) Work(ctx context.Context, job *river.Job[jobs.ReviewArgs]) (err
 	provider, _ := file.Provider(account, settings.Models.Review.Provider())
 	granted := pinModels(ctx, logger, w.Steppers, file, account, settings.Models)
 	spec.CheckpointScope = fmt.Sprintf("%s/%s/%s", file.Hash(), granted.Effort, granted.Fallback)
-	cont := w.continuation(ctx, logger, args.AccountID, prior, args.HeadSHA, mergeBase, granted.Review, provider.Type)
+	var cont *runspec.Continuation
+	if args.Trigger != jobs.TriggerRecovery {
+		cont = w.continuation(ctx, logger, args.AccountID, prior, args.HeadSHA, mergeBase, granted.Review, provider.Type)
+	}
 	pull, vars, err := w.readPull(ctx, args.AccountID, pr.id, args.Trigger)
 	if err != nil {
 		return w.agentSpecFailed(ctx, ended, runID, err)
@@ -400,7 +408,7 @@ func (e earlyEnd) status(status store.ReviewStatus, reason string) (forge.Status
 func (w *Review) skipUnchangedBot(
 	ctx context.Context, e earlyEnd, forgeDiff func() (string, error), settings configfile.Settings,
 ) (string, bool, error) {
-	if !e.pr.authorIsBot || e.args.Trigger == jobs.TriggerManual {
+	if !e.pr.dedupesBotPatch(e.args.Trigger) {
 		return "", false, nil
 	}
 	patch, unchanged := w.botPatch(ctx, e.logger, forgeDiff, e.args.AccountID, e.pr)
@@ -514,7 +522,15 @@ func (w *Review) begin(
 	if err != nil {
 		return begun{}, true, err
 	}
-	if pr.closed, err = w.refreshPullRequest(ctx, client, args.AccountID, pr, logger); err != nil {
+	if args.Trigger == jobs.TriggerRecovery {
+		err = w.checkRecovery(ctx, account, client, pr)
+		if errors.Is(err, errSuperseded) {
+			return begun{}, true, w.endHeadMoved(ctx, e, job)
+		}
+	} else {
+		pr.closed, err = w.refreshPullRequest(ctx, client, args.AccountID, pr, logger)
+	}
+	if err != nil {
 		return begun{}, true, err
 	}
 	if pr.closed != "" && args.Trigger != jobs.TriggerManual {
@@ -711,6 +727,11 @@ func (w *Review) start(
 ) (s store.Started, prior priorReview, err error) {
 	err = w.Store.WithPublicationLock(ctx, pr.id, func(ctx context.Context) error {
 		err := w.Store.WithAccount(ctx, args.AccountID, func(tx pgx.Tx) error {
+			if args.Trigger == jobs.TriggerRecovery {
+				if err := recoveryCanStart(ctx, tx, args, pr.id, jobID); err != nil {
+					return err
+				}
+			}
 			var err error
 			if prior, err = lastCompleted(ctx, tx, pr.id); err != nil {
 				return err

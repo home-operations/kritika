@@ -228,6 +228,7 @@ type ReviewRow struct {
 	Model         string
 	HeadSHA       string
 	MergeBaseSHA  string
+	Partial       bool
 	PatchID       string
 	PriorReviewID *string
 	// NewestReviewID is the pull request's newest review that was not
@@ -262,7 +263,7 @@ const reviewColumns = `v.id, v.pull_request_id, r.name, p.number, p.title, p.url
 	coalesce(u.calls, 0), coalesce(u.plan_calls, 0), coalesce(u.unpriced_calls, 0),
 	(SELECT n.id FROM reviews n WHERE n.pull_request_id = v.pull_request_id AND n.status <> 'skipped'
 		AND (n.created_at, n.id) > (v.created_at, v.id)
-		ORDER BY n.created_at DESC, n.id DESC LIMIT 1), p.state, p.merged
+		ORDER BY n.created_at DESC, n.id DESC LIMIT 1), p.state, p.merged, v.partial
 	FROM reviews v JOIN pull_requests p ON p.id = v.pull_request_id JOIN repositories r ON r.id = p.repository_id
 	LEFT JOIN LATERAL (SELECT sum(cost_usd)::float8 AS cost, sum(input_tokens) AS input, sum(output_tokens) AS output,
 		count(*) AS calls, count(*) FILTER (WHERE chatgpt_plan) AS plan_calls, count(*) FILTER (WHERE unpriced) AS unpriced_calls
@@ -276,7 +277,7 @@ func scanReview(row pgx.CollectableRow) (ReviewRow, error) {
 		&v.Model, &v.HeadSHA, &v.MergeBaseSHA, &v.PatchID, &v.PriorReviewID, &v.SkipReason, &v.Error, &v.CreatedAt, &v.FinishedAt,
 		&v.CancelRequestedAt, &v.ReplacedByReviewID, &summary, &confidence, &v.CostUSD, &v.InputTokens, &v.OutputTokens, &v.Calls,
 		&v.PlanCalls, &v.UnpricedCalls, &v.NewestReviewID,
-		&v.PullState, &v.PullMerged); err != nil {
+		&v.PullState, &v.PullMerged, &v.Partial); err != nil {
 		return v, err
 	}
 	v.Status = ReviewStatus(status)

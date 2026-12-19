@@ -38,6 +38,8 @@ type Auth struct {
 	// GitLab signs in through an OAuth application of the GitLab instance
 	// at its Host.
 	GitLab *SignIn `yaml:"gitlab,omitempty"`
+	// ReviewRecovery is a machine credential independent of dashboard sign-in.
+	ReviewRecovery *ReviewRecovery `yaml:"reviewRecovery,omitempty"`
 }
 
 // LocalAdmin is the username and password that sign in as an admin. It is
@@ -190,6 +192,11 @@ func (a *Auth) Configured() bool {
 }
 
 func (a *Auth) resolve(sec *secrets) error {
+	if a.ReviewRecovery != nil {
+		if err := a.ReviewRecovery.resolve(sec); err != nil {
+			return err
+		}
+	}
 	if !a.Admin.Password.empty() {
 		v, err := sec.read(a.Admin.Password)
 		if err != nil {
