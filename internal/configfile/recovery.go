@@ -7,6 +7,8 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+
+	"github.com/go-git/go-git/v6/plumbing"
 )
 
 var (
@@ -32,7 +34,7 @@ func (r *ReviewRecovery) resolve(s *secrets) error {
 	if !recoveryName.MatchString(r.Author) || r.Author == "." || r.Author == ".." {
 		return errors.New("configfile: auth.reviewRecovery.author must be an exact Forgejo login")
 	}
-	if !recoveryName.MatchString(r.BaseRef) || r.BaseRef == "." || r.BaseRef == ".." {
+	if err := plumbing.ValidateBranchName(r.BaseRef); err != nil {
 		return errors.New("configfile: auth.reviewRecovery.baseRef must name an exact base branch")
 	}
 	if len(r.Repositories) == 0 {
