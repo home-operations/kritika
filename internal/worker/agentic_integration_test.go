@@ -1652,12 +1652,7 @@ func checkAgentFiltered(t *testing.T, h *agenticHarness) {
 	if rows, _ := h.usageTokens(t, reviewID); after != before || rows != 0 {
 		t.Fatalf("a filtered review called the model %d time(s) and has %d usage row(s)", after-before, rows)
 	}
-	h.lf.mu.Lock()
-	forgeStatus := h.lf.status
-	h.lf.mu.Unlock()
-	if forgeStatus != "success: kritika: skipped (filtered)" {
-		t.Fatalf("forge status = %q", forgeStatus)
-	}
+	h.waitForgeStatus(t, "success: kritika: skipped (filtered)")
 }
 
 func checkAgentOutlivesJobTimeout(t *testing.T, h *agenticHarness) {
@@ -1704,12 +1699,7 @@ func checkAgentProviderMissing(t *testing.T, h *agenticHarness) {
 	}); err != nil || runs != 0 {
 		t.Fatalf("%d runner runs for a review failed at admission, err=%v", runs, err)
 	}
-	h.lf.mu.Lock()
-	forgeStatus := h.lf.status
-	h.lf.mu.Unlock()
-	if forgeStatus != `error: kritika: review failed (provider "nowhere" is not in the configuration)` {
-		t.Fatalf("forge status = %q", forgeStatus)
-	}
+	h.waitForgeStatus(t, `error: kritika: review failed (provider "nowhere" is not in the configuration)`)
 	// The pull request is marked failed as a review whose runner ran is,
 	// though no eyes went on for it.
 	waitFor(t, 5*time.Second, "the pull request to be marked as failed", func() bool {
@@ -1737,12 +1727,7 @@ func checkAgentCappedUnderLease(t *testing.T, h *agenticHarness) {
 	if status != string(store.ReviewCapped) || !strings.Contains(errText, "reviewsPerDay") {
 		t.Fatalf("status = %s (%s), want capped on reviewsPerDay", status, errText)
 	}
-	h.lf.mu.Lock()
-	forgeStatus := h.lf.status
-	h.lf.mu.Unlock()
-	if forgeStatus != "success: kritika: capped ("+errText+")" {
-		t.Fatalf("forge status = %q, want the cap as the description", forgeStatus)
-	}
+	h.waitForgeStatus(t, "success: kritika: capped ("+errText+")")
 	var held int
 	err := h.st.WithAccount(h.ctx, h.account.ID(), func(tx pgx.Tx) error {
 		return tx.QueryRow(h.ctx, `SELECT count(*) FROM model_leases WHERE job_id IS NOT NULL`).Scan(&held)
@@ -2460,8 +2445,8 @@ func (h *agenticHarness) checkRunnerFiltered(t *testing.T, reviewID, name string
 	h.waitForgeStatus(t, "success: kritika: skipped (filtered: "+name+")")
 }
 
-// waitForgeStatus waits for the forge's commit status to be want: a skip's
-// status follows its row's commit, under the publication lock.
+// waitForgeStatus waits for the forge's commit status to be want: the status
+// of a review that ends early follows its row's commit.
 func (h *agenticHarness) waitForgeStatus(t *testing.T, want string) {
 	t.Helper()
 	var got string

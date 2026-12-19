@@ -2007,12 +2007,7 @@ func checkBotPatchIDSkip(
 	if status != "skipped" {
 		t.Fatalf("status = %s, want skipped for an unchanged bot patch", status)
 	}
-	lf.mu.Lock()
-	forgeStatus := lf.status
-	lf.mu.Unlock()
-	if forgeStatus != "success: kritika: skipped (patch unchanged since the last review)" {
-		t.Fatalf("forge status = %q", forgeStatus)
-	}
+	waitStatus(t, lf, "success: kritika: skipped (patch unchanged since the last review)")
 	// The forge's diff told it before any runner was made for the head.
 	var runs int
 	var forgePatch, skipReason string
