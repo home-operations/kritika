@@ -2122,8 +2122,8 @@ func checkSnoozeWhileSlotsHeld(
 }
 
 // waitFor polls cond until it holds or timeout passes.
-// waitStatus waits for the forge's commit status to be want: a status that
-// follows its review's commit lands under the publication lock.
+// waitStatus waits for the forge's commit status to be want: the status of
+// a review that ends follows its row's commit.
 func waitStatus(t *testing.T, lf *localForge, want string) {
 	t.Helper()
 	waitFor(t, 5*time.Second, "commit status "+want, func() bool {
@@ -3149,12 +3149,7 @@ func checkSupervision(
 		if text := reviewError(running); text != "runner heartbeat lost" {
 			t.Fatalf("error = %q", text)
 		}
-		lf.mu.Lock()
-		forgeStatus = lf.status
-		lf.mu.Unlock()
-		if forgeStatus != "error: kritika: review failed" {
-			t.Fatalf("forge status = %q", forgeStatus)
-		}
+		waitStatus(t, lf, "error: kritika: review failed")
 		// The pull request carries the confused face now, and no longer
 		// the thumbs up an earlier review left.
 		waitFor(t, 5*time.Second, "the pull request to be marked as failed", func() bool {
