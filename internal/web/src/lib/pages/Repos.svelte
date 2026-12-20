@@ -242,7 +242,7 @@
         few at a time; the rest show as waiting, numbered in the order they will be queued.
       </p>
     {/if}
-    <StateView {res} retry={() => paged.load()} isEmpty={(d) => d.items.length === 0} {empty}>
+    <StateView {res} retry={() => paged.load()} isEmpty={(d) => d.items.length === 0 && !query} {empty}>
       {@const rows = visible()}
       {#if rows.length === 0}
         <div class="state-msg flex items-center gap-2 m-0 py-3 px-4 text-muted">
