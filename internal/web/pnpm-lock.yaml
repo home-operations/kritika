@@ -46,8 +46,8 @@ importers:
         specifier: npm:typescript@^7.1.2
         version: typescript@7.1.2
       bits-ui:
-        specifier: ^2.24.2
-        version: 2.24.2(@internationalized/date@3.12.4)(svelte@5.61.1)
+        specifier: ^2.24.3
+        version: 2.24.3(@internationalized/date@3.12.4)(svelte@5.61.1)
       layerchart:
         specifier: ^2.17.0
         version: 2.17.0(svelte@5.61.1)
@@ -786,8 +786,8 @@ packages:
     resolution: {integrity: sha512-qIj0G9wZbMGNLjLmg1PT6v2mE9AH2zlnADJD/2tC6E00hgmhUOfEB6greHPAfLRSufHqROIUTkw6E+M3lH0PTQ==}
     engines: {node: '>= 0.4'}
 
-  bits-ui@2.24.2:
-    resolution: {integrity: sha512-vevgYZWHuhFCjAgvQS5KFL8OHIMzixTZDXFDp5p+abnZH+MfryjEZ5b9LH6/nizIkr9InOGt8yO50kIqv44oqA==}
+  bits-ui@2.24.3:
+    resolution: {integrity: sha512-ReLM8/TJfwDP5fRc0Jtv1BHFSHfVWfGKWeEWEDIGTehneFFN0KH9VmE0nBJic4TeYRykqulGI4Y6ZFbNjgoZRg==}
     engines: {node: '>=20'}
     peerDependencies:
       '@internationalized/date': ^3.8.1
@@ -1949,7 +1949,7 @@ snapshots:
 
   axobject-query@4.1.0: {}
 
-  bits-ui@2.24.2(@internationalized/date@3.12.4)(svelte@5.61.1):
+  bits-ui@2.24.3(@internationalized/date@3.12.4)(svelte@5.61.1):
     dependencies:
       '@floating-ui/core': 1.8.0
       '@floating-ui/dom': 1.8.0
