@@ -367,9 +367,11 @@ func (k RepoKind) Valid() bool {
 	return k == RepoInUse || k == RepoForks || k == RepoPublic || k == RepoArchived || k == RepoUnreachable
 }
 
-// RepoFilter picks the repositories a list shows: those of Kind.
+// RepoFilter picks the repositories a list shows: those of Kind whose full
+// name contains Query in any case, or all of Kind when Query is empty.
 type RepoFilter struct {
-	Kind RepoKind
+	Kind  RepoKind
+	Query string
 }
 
 // ListRepos returns a page of the account's repositories f picks, ordered
@@ -387,7 +389,8 @@ func ListRepos(ctx context.Context, tx pgx.Tx, f RepoFilter, p Page) ([]RepoRow,
 			WHEN 'archived' THEN r.enabled AND r.archived
 			ELSE r.enabled AND NOT r.archived AND (NOT r.fork OR coalesce(r.turned_on, false))
 		  END
-		ORDER BY r.name, r.id LIMIT $4`, p.After.First(), p.After.S, p.afterID(), p.Limit+1, string(f.Kind))
+		  AND ($6 = '' OR strpos(lower(r.name), lower($6)) > 0)
+		ORDER BY r.name, r.id LIMIT $4`, p.After.First(), p.After.S, p.afterID(), p.Limit+1, string(f.Kind), f.Query)
 	if err != nil {
 		return nil, nil, fmt.Errorf("store: list repositories: %w", err)
 	}
