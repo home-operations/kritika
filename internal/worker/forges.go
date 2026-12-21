@@ -155,8 +155,8 @@ func (a *Forges) Build(ctx context.Context, in *configfile.Connection, repo stri
 // Reach lists the repositories that connection in reaches: those that its App
 // is installed on or its bot can see. It lists them by the lowercased login
 // of the account that each is under, as the store registers them. This is the
-// poller's Reach. A Forgejo or Gitea account whose listing fails is logged
-// and left out, so the connection's other accounts still register. One
+// poller's Reach. A Forgejo or Gitea account whose listing fails holds
+// its error, so the connection's other accounts still register. One
 // whose repositories the forge keeps from the bot is listed from the bot's
 // own, as a partial listing.
 func (a *Forges) Reach(ctx context.Context, in *configfile.Connection) (map[string]store.Listing, error) {
@@ -189,7 +189,7 @@ func (a *Forges) Reach(ctx context.Context, in *configfile.Connection) (map[stri
 				if ctx.Err() != nil {
 					return nil, err
 				}
-				slog.Warn("repositories not listed", "connection", in.Name, "account", account, "error", err)
+				out[strings.ToLower(account)] = store.Listing{Err: err}
 				continue
 			}
 			repos := make([]store.ReachedRepository, 0, len(listed))

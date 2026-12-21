@@ -79,7 +79,8 @@ func (w *Review) afterRun(
 		sctx, cancel := detach(ctx)
 		defer cancel()
 		state, desc := skipVerdict(pack.carried, eff.Confidence.Gate, skipDescription(pack.SkipReason, pack.SkipDetail))
-		w.ownedWrite(sctx, afterRunEnded(args, pr, reviewID, client, logger), func(ctx context.Context) error {
+		ended := afterRunEnded(args, pr, reviewID, client, logger)
+		w.ownedWrite(sctx, ended, func(ctx context.Context) error {
 			owner, repo := pr.ownerRepo()
 			// Under the lock, the fixes as they stand decide whether the
 			// status can pass (heldForFixes).
@@ -89,7 +90,7 @@ func (w *Review) afterRun(
 			}
 			state, desc := heldForFixes(held, state, desc)
 			if err := client.SetStatus(ctx, owner, repo, args.HeadSHA, state, "kritika: "+desc); err != nil {
-				logger.Warn("commit status not set", "error", err)
+				w.statusNotSet(ctx, ended, err)
 			}
 			if eff.Review.Approve {
 				scope := judgeApproval(ctx, w.Store, args.AccountID, pr.id, args.Trigger, eff.Review, logger)
@@ -102,7 +103,7 @@ func (w *Review) afterRun(
 					logger.Warn("approval left as it stands", "head_current", current, "error", err)
 					return nil
 				}
-				carryApproval(ctx, logger, scope, client, pr, eff.Settings, pack.carried, pack.open, own)
+				w.recordProblems(ctx, ended, carryApproval(ctx, logger, scope, client, pr, eff.Settings, pack.carried, pack.open, own)...)
 			}
 			return nil
 		})

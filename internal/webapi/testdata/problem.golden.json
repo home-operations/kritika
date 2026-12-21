@@ -1,0 +1,14 @@
+{
+  "account": "github/alpha",
+  "kind": "inline_comments",
+  "error": "inline review not posted: 403 Resource not accessible by integration",
+  "count": 2,
+  "at": "2026-09-01T12:01:30Z",
+  "pull": {
+    "repository": "alpha/one",
+    "number": 7,
+    "title": "Add widgets",
+    "url": "https://git.example/alpha/one/pulls/7"
+  },
+  "reviewId": "rev-1"
+}

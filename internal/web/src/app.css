@@ -1132,6 +1132,29 @@
     .overview-attention > .attention-item {
       @apply grid-cols-[minmax(0,_1fr)] gap-1.5;
     }
+    .overview-attention .attention-action {
+      @apply col-auto;
+    }
+  }
+  .activity-grid {
+    @apply grid grid-cols-2 items-start gap-5;
+  }
+  .activity-list {
+    @apply list-none m-0 p-0;
+  }
+  .activity-list > li + li {
+    @apply border-t border-solid border-line;
+  }
+  .activity-row {
+    @apply grid grid-cols-[minmax(0,_1fr)_auto_auto] items-center gap-3 py-2.5 px-4 text-ink;
+  }
+  .activity-row:hover {
+    @apply bg-surface no-underline;
+  }
+  @media (max-width: 1100px) {
+    .activity-grid {
+      @apply grid-cols-[minmax(0,_1fr)];
+    }
   }
   table.pull-table td {
     @apply py-3;

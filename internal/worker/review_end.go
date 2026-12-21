@@ -76,6 +76,15 @@ type endedReview struct {
 	logger                                                  *slog.Logger
 }
 
+// ended is the review as reportEnd takes it.
+func (p *publishPhase) ended() endedReview {
+	owner, repo := p.pr.ownerRepo()
+	return endedReview{
+		accountID: p.account.ID(), reviewID: p.reviewID, prID: p.pr.id, headSHA: p.pr.headSHA,
+		owner: owner, repo: repo, client: p.client, logger: p.logger,
+	}
+}
+
 // lockedWrite runs write under the publication lock of pull request prID,
 // taken with lock. It waits out a holder for as long as ctx allows: the
 // holder is a review's start or another review's publication, each brief. A
@@ -117,7 +126,7 @@ func (w *Base) ownedWrite(ctx context.Context, e endedReview, write func(context
 		return write(ctx)
 	})
 	if err != nil {
-		e.logger.Warn("commit status not set", "error", err)
+		w.statusNotSet(ctx, e, err)
 	}
 }
 

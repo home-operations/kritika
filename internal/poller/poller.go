@@ -194,18 +194,22 @@ func (p *Poller) SyncRepositories(ctx context.Context) {
 		cancel()
 		if err != nil {
 			p.Logger.Warn("repositories not synced", "connection", in.Name, "error", err)
-			continue
 		}
 		for j := range file.Accounts {
 			account := &file.Accounts[j]
 			if c := file.ConnectionFor(account); c == nil || c.Name != in.Name {
 				continue
 			}
-			listing := reach[strings.ToLower(account.Name)]
-			if len(listing.Repos) == 0 {
+			if err != nil {
+				p.settleProblem(ctx, account, store.ProblemRepositorySync, err)
 				continue
 			}
-			added, disabled, err := p.Store.RegisterRepositories(ctx, account.ID(), listing, listedAt)
+			listing := reach[strings.ToLower(account.Name)]
+			added, disabled, err := 0, 0, listing.Err
+			if err == nil && len(listing.Repos) > 0 {
+				added, disabled, err = p.Store.RegisterRepositories(ctx, account.ID(), listing, listedAt)
+			}
+			p.settleProblem(ctx, account, store.ProblemRepositorySync, err)
 			if err != nil {
 				p.Logger.Warn("repositories not synced", "connection", in.Name, "account", account.Key(), "error", err)
 				continue
@@ -238,6 +242,7 @@ func (p *Poller) pollAccounts(ctx context.Context) {
 			continue
 		}
 		n, err := p.Poll(ctx, file, account, in)
+		p.settleProblem(ctx, account, store.ProblemPoll, err)
 		switch {
 		case err != nil:
 			p.Logger.Warn("poll failed", "connection", in.Name, "account", account.Key(), "error", err)
@@ -245,6 +250,25 @@ func (p *Poller) pollAccounts(ctx context.Context) {
 		default:
 			p.Metrics.Poll(in.Name, "ok", n)
 		}
+	}
+}
+
+// settleProblem records err as the account's problem of a kind, or clears the
+// last one where err is nil. A poll cut at its interval still records what it
+// met, and one that a stopping leader cut records nothing.
+func (p *Poller) settleProblem(ctx context.Context, account *configfile.Account, kind store.ProblemKind, problem error) {
+	if errors.Is(ctx.Err(), context.Canceled) {
+		return
+	}
+	dctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), tuning.Get().Worker.DetachTimeout)
+	defer cancel()
+	if err := p.Store.WithAccount(dctx, account.ID(), func(tx pgx.Tx) error {
+		if problem == nil {
+			return store.ClearAccountProblem(dctx, tx, account.ID(), kind)
+		}
+		return store.RecordProblem(dctx, tx, account.ID(), store.Problem{Kind: kind, Error: problem.Error()})
+	}); err != nil {
+		p.Logger.Warn("problem not recorded or cleared", "account", account.Key(), "kind", kind, "error", err)
 	}
 }
 

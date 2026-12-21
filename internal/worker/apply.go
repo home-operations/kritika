@@ -108,7 +108,7 @@ func (p *publishPhase) applyFixes(ctx context.Context, findings []review.Finding
 	live, err := p.client.PullRequest(ctx, owner, repo, p.pr.number)
 	switch {
 	case err != nil:
-		p.logger.Warn("suggested fixes not applied: the pull request could not be read from the forge", "error", err)
+		p.problem(store.ProblemFixes, "suggested fixes not applied: the pull request could not be read from the forge", err)
 		return false, "suggested fixes were not applied: the pull request could not be read"
 	case live.State != "open" || live.Fork || live.HeadSHA != p.pr.headSHA || live.HeadRef != p.pr.headRef:
 		return false, ""
@@ -118,7 +118,7 @@ func (p *publishPhase) applyFixes(ctx context.Context, findings []review.Finding
 	from, err := p.client.OpenPullRequestsFrom(ctx, owner, repo, p.pr.headRef)
 	switch {
 	case err != nil:
-		p.logger.Warn("suggested fixes not applied: the branch's pull requests could not be read", "error", err)
+		p.problem(store.ProblemFixes, "suggested fixes not applied: the branch's pull requests could not be read", err)
 		return false, "suggested fixes were not applied: the branch's pull requests could not be read"
 	case slices.ContainsFunc(from, func(n int) bool { return n != p.pr.number }):
 		return false, "suggested fixes are not applied: another open pull request has the same branch"
@@ -126,6 +126,7 @@ func (p *publishPhase) applyFixes(ctx context.Context, findings []review.Finding
 	subject, err := p.rawHeadSubject(ctx)
 	switch {
 	case err != nil:
+		p.problem(store.ProblemFixes, "suggested fixes not applied: the head could not be read", err)
 		return false, "suggested fixes were not applied: the head could not be read"
 	case strings.HasPrefix(subject, fixesHeadline):
 		return false, "no suggested fixes were applied: the head is kritika's own commit of suggested fixes"
@@ -225,7 +226,7 @@ func (p *publishPhase) fixedFiles(ctx context.Context, byPath map[string][]revie
 	for _, path := range slices.Sorted(maps.Keys(byPath)) {
 		content, err := p.client.FileAt(ctx, owner, repo, p.pr.headSHA, path)
 		if err != nil {
-			p.logger.Warn("suggested fixes to a file not applied", "path", path, "error", err)
+			p.problem(store.ProblemFixes, "suggested fixes to a file not applied", err, "path", path)
 			continue
 		}
 		spliced, done := splice(string(content), byPath[path])
@@ -272,11 +273,11 @@ func (p *publishPhase) commitFixes(
 	// A status that passed before the head was held must not stand while
 	// the fixes land.
 	if err := p.client.SetStatus(ctx, owner, repo, p.pr.headSHA, forge.StatusPending, "kritika: applying suggested fixes"); err != nil {
-		p.logger.Warn("suggested fixes not applied: the head's status was not held", "error", err)
+		p.problem(store.ProblemFixes, "suggested fixes not applied: the head's status was not held", err)
 		return takeBack("suggested fixes were not applied: the head's status could not be held")
 	}
 	if _, err := p.client.DismissApprovals(ctx, owner, repo, p.pr.number, "kritika: applying suggested fixes."); err != nil {
-		p.logger.Warn("suggested fixes not applied: kritika's approval was not dismissed", "error", err)
+		p.problem(store.ProblemFixes, "suggested fixes not applied: kritika's approval was not dismissed", err)
 		return takeBack("suggested fixes were not applied: kritika's approval could not be dismissed")
 	}
 	sha, err := p.client.CommitFiles(ctx, owner, repo, p.pr.headRef, p.pr.headSHA, fixesMessage(p.pr.headSHA, fixed), files)
@@ -284,13 +285,14 @@ func (p *publishPhase) commitFixes(
 	case errors.Is(err, forge.ErrUnsupported):
 		return takeBack("suggested fixes are not applied on this forge")
 	case errors.Is(err, forge.ErrCommitRefused):
-		p.logger.Warn("the commit of suggested fixes was refused", "error", err)
+		p.problem(store.ProblemFixes, "the commit of suggested fixes was refused", err)
 		return takeBack("suggested fixes were not applied: the forge refused the commit")
 	case err != nil:
-		p.logger.Warn("the commit of suggested fixes failed", "error", err)
 		if sha = p.landedFixes(ctx); sha == "" {
+			p.problem(store.ProblemFixes, "the commit of suggested fixes failed", err)
 			return "", true, unknown
 		}
+		p.logger.Warn("the commit of suggested fixes landed, though the forge answered with an error", "commit", sha, "error", err)
 	}
 	p.recordCommit(ctx, sha)
 	return sha, true, ""

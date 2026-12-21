@@ -252,6 +252,9 @@ func (p *publishPhase) deliver(job context.Context, answer *publicationAnswer) (
 		status, err = p.deliverLocked(ctx, answer)
 		return err
 	})
+	if err == nil {
+		p.w.recordProblems(job, p.ended(), p.problems...)
+	}
 	return status, err
 }
 

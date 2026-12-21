@@ -23,10 +23,12 @@ type ReachedRepository struct {
 // Listing is what a connection reaches under one account. A Partial listing
 // is the bot's own repositories under the account, shown in place of the
 // account's, which the forge keeps from the bot. A repository it lacks may
-// still be reached, so none is disabled for lacking from it.
+// still be reached, so none is disabled for lacking from it. Err is why the
+// account could not be listed, with no Repos.
 type Listing struct {
 	Repos   []ReachedRepository
 	Partial bool
+	Err     error
 }
 
 // RegisterRepositories records the repositories of account accountID that

@@ -365,12 +365,12 @@ gitea:
 	}
 }
 
-// TestForgesReachSkipsAnAccountItCannotList: on a Forgejo or Gitea
-// connection, an account whose listing fails is left out, and the
+// TestForgesReachReportsAnAccountItCannotList: on a Forgejo or Gitea
+// connection, an account whose listing fails holds its error, and the
 // connection's other accounts are listed. An account the forge does not
 // show, as it does not one with a private profile, is listed from the bot's
 // own repositories, as a partial listing.
-func TestForgesReachSkipsAnAccountItCannotList(t *testing.T) {
+func TestForgesReachReportsAnAccountItCannotList(t *testing.T) {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/v1/users/acme/repos", func(w http.ResponseWriter, r *http.Request) {
 		_, _ = io.WriteString(w, `[{"full_name": "acme/widgets", "default_branch": "main", "private": true}]`)
@@ -395,9 +395,9 @@ func TestForgesReachSkipsAnAccountItCannotList(t *testing.T) {
 	forges := &Forges{bots: map[string]*forgejo.Client{"acme-tea": c}}
 	in := &configfile.Connection{Name: "acme-tea", Forge: configfile.ForgeGitea, Accounts: []string{"nobody", "other", "acme", "shy"}}
 	reach, err := forges.Reach(t.Context(), in)
-	if err != nil || len(reach) != 2 || len(reach["acme"].Repos) != 1 || reach["acme"].Repos[0].FullName != "acme/widgets" || reach["acme"].Partial ||
+	if err != nil || len(reach) != 4 || reach["nobody"].Err == nil || reach["other"].Err == nil || len(reach["acme"].Repos) != 1 || reach["acme"].Repos[0].FullName != "acme/widgets" || reach["acme"].Partial ||
 		len(reach["shy"].Repos) != 1 || reach["shy"].Repos[0].FullName != "Shy/shared" || !reach["shy"].Partial {
-		t.Fatalf("Reach = %+v, %v; want acme listed, shy listed as partial and the failing accounts left out", reach, err)
+		t.Fatalf("Reach = %+v, %v; want acme listed, shy listed as partial and the failing accounts' errors", reach, err)
 	}
 }
 

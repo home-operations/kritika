@@ -313,6 +313,12 @@ type earlyEnd struct {
 	locked bool
 }
 
+// ended is the end as recordProblems takes it: against the pull
+// request, as the id of the review it records is not at hand.
+func (e earlyEnd) ended() endedReview {
+	return endedReview{accountID: e.args.AccountID, prID: e.pr.id, logger: e.logger}
+}
+
 // setEndStatus sets the commit status, state and desc, that e reports on its
 // head. A status that passes is decided under the publication lock, which a
 // commit of fixes is recorded under too, from the fixes as they stand
@@ -362,7 +368,7 @@ func (w *Review) end(ctx context.Context, e earlyEnd, status store.ReviewStatus,
 		return nil
 	}
 	if err := w.setEndStatus(ctx, e, state, desc); err != nil {
-		e.logger.Warn("commit status not set", "error", err)
+		w.statusNotSet(ctx, e.ended(), err)
 	}
 	if status == store.ReviewFailed {
 		pullMarks(e.client, e.owner, e.repo, e.args.Number, e.logger).settle(ctx, failed)
@@ -440,7 +446,8 @@ func (w *Review) skipUnchangedBot(
 				return err
 			}
 			scope := judgeApproval(ctx, w.Store, e.args.AccountID, e.pr.id, e.args.Trigger, settings.Review, e.logger)
-			carryApproval(ctx, e.logger, scope, e.client, e.pr, settings, e.carried, e.open, own)
+			w.recordProblems(ctx, e.ended(),
+				carryApproval(ctx, e.logger, scope, e.client, e.pr, settings, e.carried, e.open, own)...)
 			return nil
 		}); err != nil {
 			e.logger.Warn("approval left as it stands", "error", err)

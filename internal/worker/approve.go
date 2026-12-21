@@ -71,7 +71,7 @@ func judgeApproval(
 // review to approve. A pull request that review.approve's conditions do not
 // hold for is not one that kritika approves. An approval that it gave is
 // dismissed, and otherwise the summary says nothing of approval. All of it is
-// best effort, logged when it fails, and what became of it is returned for
+// best effort, a problem when it fails, and what became of it is returned for
 // the summary to state.
 func (p *publishPhase) approve(ctx context.Context, counts review.Counts, current bool, scope approvalScope) *review.Approval {
 	defer p.timeStage("forge_approval")()
@@ -102,7 +102,7 @@ func (p *publishPhase) approve(ctx context.Context, counts review.Counts, curren
 	if ok {
 		requested, err := p.client.ChangesRequested(ctx, owner, repo, p.pr.number)
 		if err != nil {
-			p.logger.Warn("pull request not approved: its reviews could not be read", "error", err)
+			p.problem(store.ProblemApproval, "pull request not approved: its reviews could not be read", err)
 			return &review.Approval{Reason: "the pull request's reviews could not be read"}
 		}
 		if requested {
@@ -121,7 +121,7 @@ func (p *publishPhase) approve(ctx context.Context, counts review.Counts, curren
 	case ok:
 		posted, err := p.client.Approve(ctx, owner, repo, p.pr.number, p.pr.headSHA)
 		if err != nil {
-			p.logger.Warn("pull request not approved", "error", err)
+			p.problem(store.ProblemApproval, "pull request not approved", err)
 			return &review.Approval{Reason: "the approval could not be posted"}
 		}
 		if posted {
@@ -135,7 +135,7 @@ func (p *publishPhase) approve(ctx context.Context, counts review.Counts, curren
 		at := fmt.Sprintf("kritika: %s at %s.", why, review.ShortSHA(p.pr.headSHA))
 		n, err := p.client.DismissApprovals(ctx, owner, repo, p.pr.number, at)
 		if err != nil {
-			p.logger.Warn("approval not dismissed", "error", err)
+			p.problem(store.ProblemApproval, "approval not dismissed", err)
 			return &review.Approval{Reason: why + "; an earlier approval, if one stands, could not be dismissed"}
 		}
 		if n > 0 {
@@ -154,7 +154,7 @@ func (p *publishPhase) dismissOutOfScope(ctx context.Context) *review.Approval {
 	n, err := p.client.DismissApprovals(ctx, owner, repo, p.pr.number, fmt.Sprintf("kritika: %s at %s.", why, review.ShortSHA(p.pr.headSHA)))
 	switch {
 	case err != nil:
-		p.logger.Warn("approval not dismissed", "error", err)
+		p.problem(store.ProblemApproval, "approval not dismissed", err)
 		return &review.Approval{
 			Reason: "review.approve's conditions do not hold for this pull request; an earlier approval, if one stands, could not be dismissed",
 		}

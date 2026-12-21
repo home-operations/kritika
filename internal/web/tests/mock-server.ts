@@ -18,6 +18,10 @@ const me = { ...g.me, admin: true };
 const table = [
   [/\/api\/v1\/me$/, me],
   [/\/audit$/, g.pageOf([g.auditEvent])],
+  [/\/problems$/, [
+    { account: g.SLUG, kind: 'config', error: 'the file is ignored: yaml: line 4: did not find expected key', count: 1, at: null, repository: 'alpha/one' },
+    g.problem,
+  ]],
   ...g.defaultApi(),
 ] as const;
 

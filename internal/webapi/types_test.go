@@ -188,7 +188,26 @@ var goldens = map[string]any{
 	"index_chunks": IndexChunks{Path: "cmd/app/main.go", Items: []IndexChunk{
 		{StartLine: 1, EndLine: 20, Language: "go", Symbol: "main", Kind: "function", Text: "func main() {}"},
 	}},
-	"pull":     goldenPull,
+	"pull": goldenPull,
+	"activity": Activity{
+		Reviews: []RecentReview{{
+			Account: "github/alpha", ID: "rev-1", Pull: goldenPullRef, Status: store.ReviewCompleted,
+			Findings: SeverityCounts{P0: 1, P2: 2}, FinishedAt: t1,
+		}},
+		IndexRuns: []RecentIndexRun{{
+			Account: "github/alpha", ID: "ix-1", Repository: "alpha/one", Mode: "full", Status: store.IndexCompleted, ChunkCount: 1200,
+			FinishedAt: t1,
+		}},
+		Findings: []RecentFinding{{
+			Account: "github/alpha", ID: "f-1", ReviewID: "rev-1", Pull: goldenPullRef, Severity: review.SeverityP0,
+			Title: "Nil map write", Path: "a.go", FirstSeenAt: t1,
+		}},
+		Pulls: []RecentPull{{Account: "github/alpha", Pull: goldenPullRef, Author: "ada", OpenedAt: t0}},
+	},
+	"problem": Problem{
+		Account: "github/alpha", Kind: store.ProblemInlineComments, Error: "inline review not posted: 403 Resource not accessible by integration",
+		Count: 2, At: &t1, Pull: &goldenPullRef, ReviewID: "rev-1",
+	},
 	"review":   goldenReview,
 	"followup": goldenFollowup,
 	"pull_detail": PullDetail{
