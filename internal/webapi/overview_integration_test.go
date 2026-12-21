@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/home-operations/kritika/internal/store"
+	"github.com/home-operations/kritika/internal/tuning"
 )
 
 // testOverview makes sure that the instance's lists merge only the accounts
@@ -36,10 +37,10 @@ func testOverview(t *testing.T, e *apiEnv) {
 		problems  []string
 	}{
 		{"member-a", "/api/v1", []string{"github/wa"}, ofA},
-		{"member-b", "/api/v1", []string{"github/wb"}, []string{config, ofB}},
-		{"admin", "/api/v1", []string{"github/wa", "github/wb"}, []string{config, ofA[0], ofB, ofA[1], ofA[2]}},
+		{"member-b", "/api/v1", []string{"github/wb"}, []string{ofB, config}},
+		{"admin", "/api/v1", []string{"github/wa", "github/wb"}, []string{ofA[0], ofB, ofA[1], ofA[2], config}},
 		{"admin", "/api/v1/accounts/github/wa", []string{"github/wa"}, ofA},
-		{"member-b", "/api/v1/accounts/github/wb", []string{"github/wb"}, []string{config, ofB}},
+		{"member-b", "/api/v1/accounts/github/wb", []string{"github/wb"}, []string{ofB, config}},
 	} {
 		t.Run(tc.who+" "+tc.path, func(t *testing.T) {
 			status, body := e.getBody(tc.who, tc.path+"/activity")
@@ -87,6 +88,16 @@ func testOverview(t *testing.T, e *apiEnv) {
 			}
 		})
 	}
+	t.Run("more problems than a page of a list holds are all served", func(t *testing.T) {
+		more := tuning.Get().WebAPI.DefaultLimit + 1
+		e.exec(`INSERT INTO problems (account_id, kind, error) SELECT $1, 'kind-' || n, 'refused' FROM generate_series(1, $2::int) n`,
+			e.a.accountID, more)
+		_, body := e.getBody("member-a", "/api/v1/problems")
+		var problems []Problem
+		if err := json.Unmarshal(body, &problems); err != nil || len(problems) != more+len(ofA) {
+			t.Errorf("%d problems (%v), want %d", len(problems), err, more+len(ofA))
+		}
+	})
 	for _, path := range []string{"/activity", "/problems"} {
 		if status, _ := e.getBody("nobody", "/api/v1"+path); status != 401 {
 			t.Errorf("anonymous %s = %d", path, status)

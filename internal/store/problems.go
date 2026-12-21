@@ -73,14 +73,14 @@ type ProblemRow struct {
 // ListProblems lists the account's problems last seen since then, the newest
 // first. It leaves out those of a pull request that a newer review of it
 // completed after: what that review could not do has rows of its own.
-func ListProblems(ctx context.Context, tx pgx.Tx, since time.Time, limit int) ([]ProblemRow, error) {
+func ListProblems(ctx context.Context, tx pgx.Tx, since time.Time) ([]ProblemRow, error) {
 	rows, err := tx.Query(ctx, `SELECT b.id, b.kind, coalesce(b.review_id::text, ''), b.error, b.count, b.first_seen_at, b.last_seen_at,
 			r.name, p.number, p.title, p.url
 		FROM problems b LEFT JOIN reviews v ON v.id = b.review_id
 			LEFT JOIN pull_requests p ON p.id = b.pull_request_id LEFT JOIN repositories r ON r.id = p.repository_id
 		WHERE b.last_seen_at >= $1 AND NOT EXISTS (SELECT 1 FROM reviews n WHERE n.pull_request_id = b.pull_request_id
 			AND n.status = 'completed' AND n.created_at > coalesce(v.created_at, b.last_seen_at))
-		ORDER BY b.last_seen_at DESC, b.id DESC LIMIT $2`, since, limit)
+		ORDER BY b.last_seen_at DESC, b.id DESC`, since)
 	if err != nil {
 		return nil, fmt.Errorf("store: list problems: %w", err)
 	}

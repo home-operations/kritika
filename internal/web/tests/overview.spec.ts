@@ -1,6 +1,6 @@
 import { test, expect } from './fixtures';
 import * as g from './golden';
-import type { Activity, InstanceQueue, Problem } from '../src/lib/types';
+import type { Activity, InstanceJob, InstanceQueue, JobArgs, Problem } from '../src/lib/types';
 
 const beta = 'github/beta';
 const calm = { failed: 0, capped: 0, p0: 0, paused: 0 };
@@ -96,13 +96,29 @@ test('what kritika could not do needs attention, with why and where', async ({ p
   await expect(attention).not.toContainText('All clear');
 });
 
-test('a failed job says why, and its comment is not listed twice', async ({ page }) => {
-  const job = { ...g.instanceQueue.jobs[0]!, kind: 'followup' as const, state: 'discarded' as const, recentFailure: true, lastError: 'worker: model timed out', args: { ...g.instanceQueue.jobs[0]!.args, commentId: 77 } };
-  await g.mockApi(page, [[/\/api\/v1\/problems$/, [unanswered]], [/\/api\/v1\/queue$/, { ...quietQueue, jobs: [job] }], ...g.defaultApi()]);
-  await page.goto('/#/');
-  const attention = page.getByRole('region', { name: 'Needs attention', exact: true });
-  await expect(attention.getByRole('link', { name: /Failed job/ })).toContainText('worker: model timed out');
-  await expect(attention).not.toContainText('No reply');
+test.describe('an unanswered comment and the job that failed to answer it', () => {
+  const queued = g.instanceQueue.jobs[0]!;
+  const failed = (id: number, over: Partial<InstanceJob> = {}, args: Partial<JobArgs> = {}): InstanceJob => ({
+    ...queued, id, kind: 'followup', state: 'discarded', recentFailure: true, lastError: 'worker: model timed out', ...over,
+    args: { ...queued.args, repository: unanswered.pull!.repository, number: unanswered.pull!.number, commentId: unanswered.commentId!, ...args },
+  });
+  const others = Array.from({ length: 5 }, (_, i) => failed(i + 1, {}, { commentId: 1000 + i }));
+  for (const [name, jobs, listed] of [
+    ['are listed once, with why', [failed(1)], false],
+    ['of another account are two things', [failed(1, { account: beta })], true],
+    ['of another pull request are two things', [failed(1, {}, { number: 8 })], true],
+    ['of another kind of job are two things', [failed(1, { kind: 'thread' })], true],
+    ['are still listed when the job is past those shown', [...others, failed(9)], true],
+  ] as const) {
+    test(name, async ({ page }) => {
+      await g.mockApi(page, [[/\/api\/v1\/problems$/, [unanswered]], [/\/api\/v1\/queue$/, { ...quietQueue, jobs }], ...g.defaultApi()]);
+      await page.goto('/#/');
+      const attention = page.getByRole('region', { name: 'Needs attention', exact: true });
+      await expect(attention.getByRole('link', { name: /Failed job/ }).first()).toContainText('worker: model timed out');
+      await expect(attention.getByRole('link', { name: /Failed job/ })).toHaveCount(Math.min(jobs.length, 5));
+      await expect(attention.getByRole('link', { name: /No reply/ })).toHaveCount(listed ? 1 : 0);
+    });
+  }
 });
 
 test('many problems show the newest first and the rest when asked', async ({ page }) => {

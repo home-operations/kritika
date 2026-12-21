@@ -2,7 +2,7 @@
   import { href } from '../router.svelte';
   import { accountApi, repoRoute } from '../links';
   import { Resource, errorMessage, pollJobs } from '../resource.svelte';
-  import { PROBLEM_POLL_MS, WANTS, nearCaps, unlisted } from '../attention';
+  import { JOBS_SHOWN, PROBLEM_POLL_MS, WANTS, nearCaps, unlisted } from '../attention';
   import { hookURL } from '../session.svelte';
   import { unsignedWebhooks } from '../setup';
   import { attention as jobNeedsAttention, overdue, waiting } from '../queue';
@@ -30,8 +30,8 @@
 
   const wants = $derived(attention.data ? WANTS.filter((w) => attention.data![w.key] > 0) : []);
   const caps = $derived(account.data ? nearCaps(account.data.usage) : []);
-  const queueIssues = $derived(queue.data?.filter(jobNeedsAttention) ?? []);
-  const problems = $derived(unlisted(recorded.data ?? [], queueIssues));
+  const shownJobs = $derived(queue.data?.filter(jobNeedsAttention).slice(0, JOBS_SHOWN) ?? []);
+  const problems = $derived(unlisted(recorded.data ?? [], shownJobs));
   const connectionIssue = $derived(account.data && (unsignedWebhooks(account.data.connection) || !account.data.connection.lastWebhookAt));
   const complete = $derived([account, attention, queue, recorded].every((r) => r.data && !r.error));
 </script>
@@ -62,7 +62,7 @@
       {#each wants as want (want.key)}
         <a class="attention-item" href={href({ name: 'pulls', slug, filter: want.filter })}><Pill tone={want.tone} label={`${attention.data![want.key]} ${want.label}`} /><strong>{want.key === 'failed' ? 'Review failures' : want.key === 'capped' ? 'Review limits reached' : want.key === 'p0' ? 'Critical findings' : 'Automatic reviews paused'}</strong><span class="attention-action text-accent text-ui-sm">View pull requests →</span></a>
       {/each}
-      {#each queueIssues.slice(0, 5) as job (job.id)}
+      {#each shownJobs as job (job.id)}
         <a class="attention-item" href={href({ name: 'queue', slug, filter: { state: 'attention' } })}><Pill tone={job.recentFailure ? 'danger' : 'warn'} label={overdue(job) ? 'Heartbeat overdue' : job.recentFailure ? 'Failed job' : 'Retrying'} /><span><strong>{job.args.repository || slug}</strong><span class="small muted text-ui-sm line-clamp-2 wrap-anywhere" title={job.lastError}>{job.kind} #{job.id}{job.lastError ? `: ${job.lastError}` : ''}</span></span><span class="attention-action text-accent text-ui-sm">Inspect job →</span></a>
       {/each}
       {#each caps as cap (cap)}
@@ -71,7 +71,7 @@
       {#if connectionIssue}
         <div class="attention-item"><Pill tone="warn" label="Connection" /><strong>{unsignedWebhooks(account.data!.connection) ? 'Unsigned webhooks refused' : 'No webhooks received'}</strong><HelpPopover label="Fix connection">{@render connectionDetails()}</HelpPopover></div>
       {/if}
-      {#if complete && !problems.length && !wants.length && !caps.length && !queueIssues.length && !connectionIssue}
+      {#if complete && !problems.length && !wants.length && !caps.length && !shownJobs.length && !connectionIssue}
         <p class="state-msg flex items-center gap-2 m-0 py-3 px-4 text-muted">All clear. No issues need attention.</p>
       {/if}
     </section>

@@ -64,7 +64,7 @@ func TestProblems(t *testing.T) {
 		t.Helper()
 		var out []string
 		in(account, func(tx pgx.Tx) error {
-			rows, err := ListProblems(ctx, tx, time.Now().Add(-time.Hour), 10)
+			rows, err := ListProblems(ctx, tx, time.Now().Add(-time.Hour))
 			for _, r := range rows {
 				at := ""
 				if r.PullRequest != nil {
@@ -236,7 +236,7 @@ func TestRecentActivity(t *testing.T) {
 		for _, p := range pulls {
 			got = append(got, fmt.Sprintf("pull #%d", p.PullRequest.Number))
 		}
-		followups, err := FailedFollowups(ctx, tx, ago(7*24), 5)
+		followups, err := FailedFollowups(ctx, tx, ago(7*24))
 		if err != nil {
 			return err
 		}

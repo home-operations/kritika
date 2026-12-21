@@ -7,7 +7,7 @@
   import { Resource, pollJobs } from '../resource.svelte';
   import { tokens, costTotal, reviewsLeftOut, usd, wholeNumber } from '../format';
   import type { AccountSummary, InstanceQueue, Problem } from '../types';
-  import { PROBLEM_POLL_MS, WANTS, nearCaps, unlisted } from '../attention';
+  import { JOBS_SHOWN, PROBLEM_POLL_MS, WANTS, nearCaps, unlisted } from '../attention';
   import StateView from '../components/StateView.svelte';
   import StatTile from '../components/StatTile.svelte';
   import Meter from '../components/Meter.svelte';
@@ -44,8 +44,8 @@
   const operationalWants = WANTS.filter((w) => w.key !== 'p0');
   const connectionIssue = (a: AccountSummary) => unsignedWebhooks(a) || !a.lastWebhookAt;
   const fullSlots = $derived(queue.data?.slots.filter((s) => s.slots > 0 && s.held >= s.slots) ?? []);
-  const queueIssues = $derived(queue.data?.jobs.filter(jobNeedsAttention) ?? []);
-  const problems = $derived(unlisted(recorded.data ?? [], queueIssues));
+  const shownJobs = $derived(queue.data?.jobs.filter(jobNeedsAttention).slice(0, JOBS_SHOWN) ?? []);
+  const problems = $derived(unlisted(recorded.data ?? [], shownJobs));
   function work(q: InstanceQueue) {
     const capped = q.slots.filter((s) => s.slots > 0);
     return {
@@ -127,14 +127,14 @@
           {#each fullSlots as slot (`${slot.account}/${slot.model}`)}
             <a class="attention-item" href={href(slot.account ? { name: 'queue', slug: slot.account } : { name: 'instanceQueue' })}><Pill tone="warn" label="At capacity" /><span><strong>{slot.account || 'Every account'}</strong><span class="small muted text-ui-sm wrap-anywhere">{slot.model}: {slot.held} of {slot.slots} slots busy</span></span><span class="attention-action text-accent text-ui-sm">Open queue →</span></a>
           {/each}
-          {#each queueIssues.slice(0, 5) as job (job.id)}
+          {#each shownJobs as job (job.id)}
             <a class="attention-item" href={href({ name: 'queue', slug: job.account, filter: { state: 'attention' } })}><Pill tone={job.recentFailure ? 'danger' : 'warn'} label={overdue(job) ? 'Heartbeat overdue' : job.recentFailure ? 'Failed job' : 'Retrying'} /><span><strong>{job.args.repository || job.account}</strong><span class="small muted text-ui-sm line-clamp-2 wrap-anywhere" title={job.lastError}>{job.kind} #{job.id}{job.lastError ? `: ${job.lastError}` : ''}</span></span><span class="attention-action text-accent text-ui-sm">Inspect job →</span></a>
           {/each}
           {#if queue.error}<p class="state-msg flex items-center gap-2 m-0 py-3 px-4 text-danger" role="alert">Queue alerts unavailable.{#if queue.data}<button class="btn btn-small" onclick={() => void queue.load()}>Retry queue alerts</button>{/if}</p>
           {:else if !queue.data}<p class="state-msg m-0 py-3 px-4 text-muted" role="status">Checking queue…</p>{/if}
           {#if recorded.error}<p class="state-msg flex items-center gap-2 m-0 py-3 px-4 text-danger" role="alert">Problems unavailable.<button class="btn btn-small" onclick={() => void recorded.load()}>Retry problems</button></p>
           {:else if !recorded.data}<p class="state-msg m-0 py-3 px-4 text-muted" role="status">Checking for problems…</p>
-          {:else if queue.data && !queue.error && !problems.length && !all.wants.length && !list.some((a) => nearCaps(a.usage).length || connectionIssue(a)) && !fullSlots.length && !queueIssues.length}
+          {:else if queue.data && !queue.error && !problems.length && !all.wants.length && !list.some((a) => nearCaps(a.usage).length || connectionIssue(a)) && !fullSlots.length && !shownJobs.length}
             <p class="state-msg flex items-center gap-2 m-0 py-3 px-4 text-muted">All clear. No issues need attention.</p>
           {/if}
         </section>

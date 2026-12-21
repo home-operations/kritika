@@ -112,7 +112,8 @@ func (s *Server) listInstanceProblems(w http.ResponseWriter, r *http.Request) er
 		}
 		out = append(out, problems...)
 	}
-	return s.serveProblems(w, out)
+	serveProblems(w, out)
+	return nil
 }
 
 func (s *Server) listProblems(w http.ResponseWriter, r *http.Request, t *accountScope) error {
@@ -120,38 +121,37 @@ func (s *Server) listProblems(w http.ResponseWriter, r *http.Request, t *account
 	if err != nil {
 		return err
 	}
-	return s.serveProblems(w, problems)
+	serveProblems(w, problems)
+	return nil
 }
 
-// serveProblems serves problems, the newest first. One of a configuration has
-// no time: it stands now, until someone changes it, and so comes first.
-func (s *Server) serveProblems(w http.ResponseWriter, problems []Problem) error {
-	now := s.now()
-	writeJSON(w, http.StatusOK, newest(problems, tuning.Get().WebAPI.DefaultLimit, func(p Problem) time.Time {
+// serveProblems serves every one of problems, the newest first. One of a
+// configuration has no time: it stands until someone changes it, and comes
+// last, so that it never hides what just failed.
+func serveProblems(w http.ResponseWriter, problems []Problem) {
+	writeJSON(w, http.StatusOK, newest(problems, len(problems), func(p Problem) time.Time {
 		if p.At == nil {
-			return now
+			return time.Time{}
 		}
 		return *p.At
 	}))
-	return nil
 }
 
 // accountProblems is what kritika could not do for account within tuning's
 // WebAPI.OverviewWindow, and what it could not take of its repositories'
 // .kritika.yaml files.
 func (s *Server) accountProblems(ctx context.Context, file *configfile.File, account *configfile.Account) ([]Problem, error) {
-	values := tuning.Get().WebAPI
-	since := s.now().Add(-values.OverviewWindow)
+	since := s.now().Add(-tuning.Get().WebAPI.OverviewWindow)
 	var recorded []store.ProblemRow
 	var unanswered []store.FailedFollowup
 	var repos []store.RepoRow
 	var files map[string]store.RepoFileRow
 	if err := s.store.WithAccount(ctx, account.ID(), func(tx pgx.Tx) error {
 		var err error
-		if recorded, err = store.ListProblems(ctx, tx, since, values.DefaultLimit); err != nil {
+		if recorded, err = store.ListProblems(ctx, tx, since); err != nil {
 			return err
 		}
-		if unanswered, err = store.FailedFollowups(ctx, tx, since, values.DefaultLimit); err != nil {
+		if unanswered, err = store.FailedFollowups(ctx, tx, since); err != nil {
 			return err
 		}
 		if repos, err = allRepos(ctx, tx); err != nil {

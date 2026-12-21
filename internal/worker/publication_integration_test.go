@@ -263,7 +263,7 @@ func TestPublicationRecordsWhatTheForgeRefused(t *testing.T) {
 	waitPublicationJob(t, h, id)
 	got := map[store.ProblemKind]string{}
 	if err := h.st.WithAccount(h.ctx, h.account.ID(), func(tx pgx.Tx) error {
-		rows, err := store.ListProblems(h.ctx, tx, time.Now().Add(-time.Hour), 50)
+		rows, err := store.ListProblems(h.ctx, tx, time.Now().Add(-time.Hour))
 		for _, r := range rows {
 			if r.ReviewID == id && r.PullRequest.Number == h.number {
 				got[r.Kind] = r.Error

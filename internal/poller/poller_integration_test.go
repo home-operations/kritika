@@ -1434,7 +1434,7 @@ func TestSyncRepositoriesRecordsProblems(t *testing.T) {
 		p.SyncRepositories(tc.ctx)
 		got := ""
 		if err := st.WithAccount(ctx, account.ID(), func(tx pgx.Tx) error {
-			rows, err := store.ListProblems(ctx, tx, time.Now().Add(-time.Hour), 10)
+			rows, err := store.ListProblems(ctx, tx, time.Now().Add(-time.Hour))
 			for _, r := range rows {
 				if r.Kind == store.ProblemRepositorySync {
 					got += fmt.Sprintf("x%d %s", r.Count, r.Error)

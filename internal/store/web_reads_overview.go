@@ -154,11 +154,11 @@ type FailedFollowup struct {
 
 // FailedFollowups lists the account's follow-ups since then that failed, the
 // newest first.
-func FailedFollowups(ctx context.Context, tx pgx.Tx, since time.Time, limit int) ([]FailedFollowup, error) {
+func FailedFollowups(ctx context.Context, tx pgx.Tx, since time.Time) ([]FailedFollowup, error) {
 	rows, err := tx.Query(ctx, `SELECT f.comment_id, r.name, p.number, p.title, p.url, f.reason, f.created_at
 		FROM followups f JOIN pull_requests p ON p.id = f.pull_request_id JOIN repositories r ON r.id = p.repository_id
 		WHERE f.status = 'failed' AND f.created_at >= $1
-		ORDER BY f.created_at DESC, f.id DESC LIMIT $2`, since, limit)
+		ORDER BY f.created_at DESC, f.id DESC`, since)
 	if err != nil {
 		return nil, fmt.Errorf("store: failed follow-ups: %w", err)
 	}
