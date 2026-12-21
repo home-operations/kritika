@@ -22,6 +22,7 @@ type retentionStore interface {
 	) (int64, error)
 	SweepConversations(ctx context.Context, olderThan time.Duration) (int64, error)
 	SweepEgressRefusals(ctx context.Context, olderThan time.Duration) (int64, error)
+	SweepProblems(ctx context.Context, olderThan time.Duration) (int64, error)
 	SweepModelInvocations(ctx context.Context, olderThan time.Duration) (int64, error)
 	SweepSimilarExclusions(ctx context.Context) (int64, error)
 	PartitionIndexChunks(ctx context.Context, appRole string) (bool, error)
@@ -31,10 +32,10 @@ type retentionStore interface {
 
 // Retention deletes what is kept only so long. The owner pool bypasses
 // row-level security. With that pool, Retention deletes model-call
-// transcripts, egress refusals, and settled model invocations older than the
-// current configuration's transcript retention window. It also deletes review
-// diffs past their own retention window, and the paths that finished runs'
-// similar-code searches left out. It also deletes the indexes of
+// transcripts, egress refusals, problems, and settled model invocations older
+// than the current configuration's transcript retention window. It also
+// deletes review diffs past their own retention window, and the paths that
+// finished runs' similar-code searches left out. It also deletes the indexes of
 // repositories that the configuration did not run for longer than its index
 // grace, and agent conversations older than tuning's
 // Worker.ConversationRetention. It also partitions an index table that a build
@@ -88,6 +89,8 @@ func (r *Retention) Run(ctx context.Context) {
 		r.report(ctx, "agent conversations", "rows", n, err)
 		n, err = r.Store.SweepEgressRefusals(ctx, r.Current.Get().TranscriptRetention())
 		r.report(ctx, "egress refusals", "rows", n, err)
+		n, err = r.Store.SweepProblems(ctx, r.Current.Get().TranscriptRetention())
+		r.report(ctx, "problems", "rows", n, err)
 		n, err = r.Store.SweepModelInvocations(ctx, r.Current.Get().TranscriptRetention())
 		r.report(ctx, "settled model invocations", "rows", n, err)
 		n, err = r.Store.SweepSimilarExclusions(ctx)

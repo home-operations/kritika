@@ -1,5 +1,5 @@
 // Shared review alerts for the account and instance overviews.
-import type { Attention, MonthUsage } from './types';
+import type { Attention, Job, MonthUsage, Problem } from './types';
 import type { PullFilter } from './routes';
 import { wholeNumber, type Tone } from './format';
 
@@ -11,6 +11,15 @@ export const WANTS: readonly { key: keyof Attention; tone: Tone; label: string; 
   { key: 'p0', tone: 'danger', label: 'P0', why: 'whose last review found a P0', filter: { is: 'p0' } },
   { key: 'paused', tone: 'muted', label: 'paused', why: 'whose automatic reviews are paused', filter: { is: 'paused' } },
 ];
+
+// PROBLEM_POLL_MS is how often the overviews read the problems again: a poll
+// that fails, or works again, sends no event.
+export const PROBLEM_POLL_MS = 60_000;
+
+// unlisted is problems without the comments whose failed job is among jobs.
+export function unlisted(problems: Problem[], jobs: Job[]): Problem[] {
+  return problems.filter((p) => !p.commentId || !jobs.some((j) => j.args.commentId === p.commentId));
+}
 
 // A cap is close from nine tenths of it, where the Spend page's meter
 // turns red.

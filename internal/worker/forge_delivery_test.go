@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/home-operations/kritika/internal/forge"
+	"github.com/home-operations/kritika/internal/store"
 )
 
 // release, when set, holds SetStatus until it is closed, whatever its
@@ -75,9 +76,16 @@ func TestInlineAndStatusOverlap(t *testing.T) {
 	for _, tt := range []struct {
 		name                 string
 		inlineErr, statusErr error
+		// problems are what is kept for the dashboard: writeBack, not the
+		// call under test, keeps the inline review's.
+		problems []store.Problem
 	}{
-		{name: "success"}, {name: "status failure", statusErr: failure},
-		{name: "inline failure", inlineErr: failure}, {name: "both fail", inlineErr: failure, statusErr: failure},
+		{name: "success"},
+		{name: "status failure", statusErr: failure,
+			problems: []store.Problem{{Kind: store.ProblemCommitStatus, Error: "commit status not set: forge unavailable"}}},
+		{name: "inline failure", inlineErr: failure},
+		{name: "both fail", inlineErr: failure, statusErr: failure,
+			problems: []store.Problem{{Kind: store.ProblemCommitStatus, Error: "commit status not set: forge unavailable"}}},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			f := &deliveryForge{inline: make(chan struct{}), status: make(chan struct{}), inlineErr: tt.inlineErr, statusErr: tt.statusErr}
@@ -87,6 +95,9 @@ func TestInlineAndStatusOverlap(t *testing.T) {
 			ids, err := p.postInlineAndStatus(ctx, nil, 0, false)
 			if !slices.Equal(ids, []int64{123}) || !errors.Is(err, tt.inlineErr) {
 				t.Fatalf("delivery = %v, %v; want inline IDs and error %v", ids, err, tt.inlineErr)
+			}
+			if !slices.Equal(p.problems, tt.problems) {
+				t.Fatalf("problems = %+v, want %+v", p.problems, tt.problems)
 			}
 		})
 	}

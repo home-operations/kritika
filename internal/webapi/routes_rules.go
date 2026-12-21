@@ -35,20 +35,10 @@ func (s *Server) accountRules(ctx context.Context, t *accountScope, repo string)
 	var files map[string]store.RepoFileRow
 	var cited []store.RuleCitation
 	if err := s.read(ctx, t, func(tx pgx.Tx) error {
-		f := store.RepoFilter{}
-		page := store.Page{Limit: tuning.Get().WebAPI.RulesRepoPage}
-		for {
-			rows, next, err := store.ListRepos(ctx, tx, f, page)
-			if err != nil {
-				return err
-			}
-			repos = append(repos, rows...)
-			if next == nil {
-				break
-			}
-			page.After = *next
-		}
 		var err error
+		if repos, err = allRepos(ctx, tx); err != nil {
+			return err
+		}
 		if files, err = store.LastRepoFiles(ctx, tx); err != nil {
 			return err
 		}
@@ -77,6 +67,24 @@ func (s *Server) accountRules(ctx context.Context, t *accountScope, repo string)
 		return nil, errNotFound("repository")
 	}
 	return countCitations(collectRules(in), cited), nil
+}
+
+// allRepos reads every repository of the account, a page of tuning's
+// WebAPI.RulesRepoPage at a time.
+func allRepos(ctx context.Context, tx pgx.Tx) ([]store.RepoRow, error) {
+	var repos []store.RepoRow
+	page := store.Page{Limit: tuning.Get().WebAPI.RulesRepoPage}
+	for {
+		rows, next, err := store.ListRepos(ctx, tx, store.RepoFilter{}, page)
+		if err != nil {
+			return nil, err
+		}
+		repos = append(repos, rows...)
+		if next == nil {
+			return repos, nil
+		}
+		page.After = *next
+	}
 }
 
 // countCitations adds to each written rule the findings of its

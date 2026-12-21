@@ -1393,6 +1393,63 @@ func TestSyncRepositories(t *testing.T) {
 	}
 }
 
+// TestSyncRepositoriesRecordsProblems: a listing that fails counts on one
+// problem of the account, whether the whole connection failed or the account
+// alone. A leader that stops records nothing, and the next listing that works
+// clears it.
+func TestSyncRepositoriesRecordsProblems(t *testing.T) {
+	ctx := t.Context()
+	st := storetest.Open(t)
+	t.Setenv("TEST_PEM", "pem")
+	t.Setenv("TEST_SECRET", "s")
+	file := configfiletest.Load(t, configYAML)
+	if err := st.ApplyConfig(ctx, file); err != nil {
+		t.Fatal(err)
+	}
+	account, _ := file.Account(configfile.ForgeGitHub, "onedr0p")
+	p := &Poller{Store: st, Current: configfile.NewCurrent(file), Logger: slog.New(slog.DiscardHandler)}
+	stopping, stop := context.WithCancel(ctx)
+	for _, tc := range []struct {
+		name    string
+		ctx     context.Context
+		listing store.Listing
+		// before runs as the forge is asked, and err fails the connection.
+		before func()
+		err    error
+		want   string
+	}{
+		// Other tests leave the account a problem on the shared database.
+		{name: "whatever came before is over", ctx: ctx, want: ""},
+		{name: "the connection failed", ctx: ctx, err: errors.New("github: 502"), want: "x1 github: 502"},
+		{name: "the account failed", ctx: ctx, listing: store.Listing{Err: errors.New("account hidden")}, want: "x2 account hidden"},
+		{name: "a leader that stops", ctx: stopping, before: stop, err: context.Canceled, want: "x2 account hidden"},
+		{name: "a listing that works", ctx: ctx, want: ""},
+	} {
+		p.Reach = func(context.Context, *configfile.Connection) (map[string]store.Listing, error) {
+			if tc.before != nil {
+				tc.before()
+			}
+			return map[string]store.Listing{"onedr0p": tc.listing}, tc.err
+		}
+		p.SyncRepositories(tc.ctx)
+		got := ""
+		if err := st.WithAccount(ctx, account.ID(), func(tx pgx.Tx) error {
+			rows, err := store.ListProblems(ctx, tx, time.Now().Add(-time.Hour), 10)
+			for _, r := range rows {
+				if r.Kind == store.ProblemRepositorySync {
+					got += fmt.Sprintf("x%d %s", r.Count, r.Error)
+				}
+			}
+			return err
+		}); err != nil {
+			t.Fatal(err)
+		}
+		if got != tc.want {
+			t.Fatalf("%s: problem %q, want %q", tc.name, got, tc.want)
+		}
+	}
+}
+
 // reactionForge lists no open pull requests, and the inline comments of
 // the pull requests it has them for.
 type reactionForge struct {

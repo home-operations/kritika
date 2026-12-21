@@ -2,33 +2,38 @@
   import { href } from '../router.svelte';
   import { accountApi, repoRoute } from '../links';
   import { Resource, errorMessage, pollJobs } from '../resource.svelte';
-  import { WANTS, nearCaps } from '../attention';
+  import { PROBLEM_POLL_MS, WANTS, nearCaps, unlisted } from '../attention';
   import { hookURL } from '../session.svelte';
   import { unsignedWebhooks } from '../setup';
   import { attention as jobNeedsAttention, overdue, waiting } from '../queue';
   import { costTotal, tokens, wholeNumber } from '../format';
-  import type { AccountDetail, Attention, Job, Page, Repository } from '../types';
+  import type { AccountDetail, Attention, Job, Page, Problem, Repository } from '../types';
   import PageHeader from '../components/PageHeader.svelte';
   import StateView from '../components/StateView.svelte';
   import Pill from '../components/Pill.svelte';
   import WebhookState from '../components/WebhookState.svelte';
   import HelpPopover from '../components/HelpPopover.svelte';
   import StatTile from '../components/StatTile.svelte';
+  import ProblemRows from '../components/ProblemRows.svelte';
+  import ActivityPanels from '../components/ActivityPanels.svelte';
 
   let { slug }: { slug: string } = $props();
   const base = $derived(accountApi(slug));
   const account = Resource.live<AccountDetail>(() => base);
   const attention = Resource.live<Attention>(() => `${base}/attention`);
   const queue = Resource.live<Job[]>(() => `${base}/queue`);
+  const recorded = Resource.live<Problem[]>(() => `${base}/problems`, 2000);
   const repos = Resource.live<Page<Repository>>(() => `${base}/repos?limit=5`);
-  $effect(() => { void account.load(); void attention.load(); void queue.load(); void repos.load(); });
+  $effect(() => { void account.load(); void attention.load(); void queue.load(); void recorded.load(); void repos.load(); });
   $effect(() => pollJobs(() => void queue.load()));
+  $effect(() => pollJobs(() => void recorded.load(), PROBLEM_POLL_MS));
 
   const wants = $derived(attention.data ? WANTS.filter((w) => attention.data![w.key] > 0) : []);
   const caps = $derived(account.data ? nearCaps(account.data.usage) : []);
   const queueIssues = $derived(queue.data?.filter(jobNeedsAttention) ?? []);
+  const problems = $derived(unlisted(recorded.data ?? [], queueIssues));
   const connectionIssue = $derived(account.data && (unsignedWebhooks(account.data.connection) || !account.data.connection.lastWebhookAt));
-  const complete = $derived(account.data && attention.data && queue.data && !account.error && !attention.error && !queue.error);
+  const complete = $derived([account, attention, queue, recorded].every((r) => r.data && !r.error));
 </script>
 
 <svelte:head><title>Overview · {slug} · kritika</title></svelte:head>
@@ -45,7 +50,7 @@
     </section>
     <section class="panel overview-attention min-w-0" aria-labelledby="account-attention">
       <header class="panel-head"><h2 id="account-attention">Needs attention</h2></header>
-      {#each [{ res: account, label: 'Account details' }, { res: attention, label: 'Review alerts' }, { res: queue, label: 'Queue' }] as source (source.label)}
+      {#each [{ res: account, label: 'Account details' }, { res: attention, label: 'Review alerts' }, { res: queue, label: 'Queue' }, { res: recorded, label: 'Problems' }] as source (source.label)}
         <span hidden data-loading={source.res.loading || (source.res.data === undefined && !source.res.error)}></span>
         {#if source.res.error}
           <div class="state-msg state-error flex items-center gap-2 m-0 py-3 px-4 text-danger border border-solid border-[color-mix(in_srgb,_var(--danger)_35%,_var(--border))] [background:color-mix(in_srgb,_var(--danger)_6%,_transparent)] rounded-md" role="alert"><span>{source.label}: {errorMessage(source.res.error)}</span><button class="btn" onclick={() => void source.res.load()}>Retry {source.label.toLowerCase()}</button></div>
@@ -53,11 +58,12 @@
           <p class="state-msg flex items-center gap-2 m-0 py-3 px-4 text-muted" role="status">Loading {source.label.toLowerCase()}…</p>
         {/if}
       {/each}
+      <ProblemRows {problems} {slug} />
       {#each wants as want (want.key)}
         <a class="attention-item" href={href({ name: 'pulls', slug, filter: want.filter })}><Pill tone={want.tone} label={`${attention.data![want.key]} ${want.label}`} /><strong>{want.key === 'failed' ? 'Review failures' : want.key === 'capped' ? 'Review limits reached' : want.key === 'p0' ? 'Critical findings' : 'Automatic reviews paused'}</strong><span class="attention-action text-accent text-ui-sm">View pull requests →</span></a>
       {/each}
       {#each queueIssues.slice(0, 5) as job (job.id)}
-        <a class="attention-item" href={href({ name: 'queue', slug, filter: { state: 'attention' } })}><Pill tone={job.recentFailure ? 'danger' : 'warn'} label={overdue(job) ? 'Heartbeat overdue' : job.recentFailure ? 'Failed job' : 'Retrying'} /><span><strong>{job.args.repository || slug}</strong><span class="small muted text-ui-sm">{job.kind} #{job.id}</span></span><span class="attention-action text-accent text-ui-sm">Inspect job →</span></a>
+        <a class="attention-item" href={href({ name: 'queue', slug, filter: { state: 'attention' } })}><Pill tone={job.recentFailure ? 'danger' : 'warn'} label={overdue(job) ? 'Heartbeat overdue' : job.recentFailure ? 'Failed job' : 'Retrying'} /><span><strong>{job.args.repository || slug}</strong><span class="small muted text-ui-sm line-clamp-2 wrap-anywhere" title={job.lastError}>{job.kind} #{job.id}{job.lastError ? `: ${job.lastError}` : ''}</span></span><span class="attention-action text-accent text-ui-sm">Inspect job →</span></a>
       {/each}
       {#each caps as cap (cap)}
         <a class="attention-item" href={href({ name: 'usage', slug })}><Pill tone="warn" label="Near limit" /><strong>{cap}</strong><span class="attention-action text-accent text-ui-sm">View usage →</span></a>
@@ -65,10 +71,11 @@
       {#if connectionIssue}
         <div class="attention-item"><Pill tone="warn" label="Connection" /><strong>{unsignedWebhooks(account.data!.connection) ? 'Unsigned webhooks refused' : 'No webhooks received'}</strong><HelpPopover label="Fix connection">{@render connectionDetails()}</HelpPopover></div>
       {/if}
-      {#if complete && !wants.length && !caps.length && !queueIssues.length && !connectionIssue}
+      {#if complete && !problems.length && !wants.length && !caps.length && !queueIssues.length && !connectionIssue}
         <p class="state-msg flex items-center gap-2 m-0 py-3 px-4 text-muted">All clear. No issues need attention.</p>
       {/if}
     </section>
+    <ActivityPanels {slug} />
     <section class="panel" aria-labelledby="account-repos">
       <header class="panel-head"><h2 id="account-repos">Repositories</h2><a href={href({ name: 'repos', slug })}>View all repositories →</a></header>
       <StateView res={repos} retry={() => repos.load()} isEmpty={(p) => p.items.length === 0} empty="No repositories connected yet.">

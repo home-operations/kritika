@@ -271,6 +271,7 @@ func (e *apiEnv) getBody(who, path string) (int, []byte) {
 func TestWebAPI(t *testing.T) {
 	e := newAPIEnv(t)
 	t.Run("global pulls enforce scope and pagination", func(t *testing.T) { testInstancePulls(t, e) })
+	t.Run("the overview lists activity and problems", func(t *testing.T) { testOverview(t, e) })
 	t.Run("global analytics and usage add up readable accounts", func(t *testing.T) { testInstanceSeries(t, e) })
 	t.Run("read endpoints scope to the account", func(t *testing.T) { testReadEndpointsScopeToAccount(t, e) })
 	t.Run("the MCP endpoint reads through a token", func(t *testing.T) { testMCP(t, e) })

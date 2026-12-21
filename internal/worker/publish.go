@@ -99,6 +99,8 @@ type publishPhase struct {
 	// review accepted an answer to, which the summary lists with the others
 	// dismissed. They are recorded when the review is published.
 	answered []store.Dismissal
+	// problems are what the forge refused so far (see problem).
+	problems []store.Problem
 }
 
 // run publishes what the runner's agent submitted. The run's usage is already
@@ -138,15 +140,6 @@ func (p *publishPhase) run(job context.Context) (store.ReviewStatus, error) {
 		return store.ReviewPrepared, nil
 	}
 	return p.deliver(job, answer)
-}
-
-// ended is the review as reportEnd takes it.
-func (p *publishPhase) ended() endedReview {
-	owner, repo := p.pr.ownerRepo()
-	return endedReview{
-		accountID: p.account.ID(), reviewID: p.reviewID, prID: p.pr.id, headSHA: p.pr.headSHA,
-		owner: owner, repo: repo, client: p.client, logger: p.logger,
-	}
 }
 
 // prepare settles the findings, summary and confidence before delivery.
@@ -335,7 +328,7 @@ func skipDescription(reason, filter string) string {
 // is still the pull request's. So a review that a newer review replaced or a
 // newer head superseded posts nothing.
 func (p *publishPhase) incomplete(ctx context.Context, reason, modelName string) error {
-	return p.w.Store.WithPublicationLock(ctx, p.pr.id, func(ctx context.Context) error {
+	err := p.w.Store.WithPublicationLock(ctx, p.pr.id, func(ctx context.Context) error {
 		if err := p.preparationCurrent(ctx); err != nil {
 			return err
 		}
@@ -352,11 +345,15 @@ func (p *publishPhase) incomplete(ctx context.Context, reason, modelName string)
 			return err
 		}
 		if err := p.client.SetStatus(ctx, owner, repo, p.pr.headSHA, forge.StatusError, "kritika: review incomplete ("+reason+")"); err != nil {
-			p.logger.Warn("commit status not set", "error", err)
+			p.problem(store.ProblemCommitStatus, "commit status not set", err)
 		}
 		p.statusReported = true
 		return p.persist(ctx, review.Result{}, nil, nil, modelName, commentID)
 	})
+	if err == nil {
+		p.w.recordProblems(ctx, p.ended(), p.problems...)
+	}
+	return err
 }
 
 func (p *publishPhase) countFindings(res review.Result) {
@@ -531,7 +528,7 @@ func (p *publishPhase) writeBack(
 	ids, err := p.postInlineAndStatus(ctx, inline, counts.Total(), held)
 	switch {
 	case ids == nil:
-		p.logger.Warn("inline review not posted", "error", err)
+		p.problem(store.ProblemInlineComments, "inline review not posted", err)
 	case err != nil:
 		p.logger.Warn("inline review posted, but its comments' ids not read back", "error", err)
 	}
@@ -554,7 +551,7 @@ func (p *publishPhase) writeBack(
 		body, _ = review.RenderSummary(ctx, p.templates, data)
 		defer p.timeStage("forge_summary_update")()
 		if err := p.client.UpdateComment(ctx, owner, repo, commentID, body); err != nil {
-			p.logger.Warn("summary not rewritten with its threads and approval", "error", err)
+			p.problem(store.ProblemSummary, "summary not rewritten with its threads and approval", err)
 		}
 	}
 	return commentID, onForge, nil
@@ -675,7 +672,7 @@ func (p *publishPhase) resolveThreads(ctx context.Context, ids []int64, onlyOwn 
 		case errors.Is(err, forge.ErrUnsupported):
 			return resolved
 		case err != nil:
-			p.logger.Warn("finding's thread not resolved", "comment", id, "error", err)
+			p.problem(store.ProblemThreads, "finding's thread not resolved", err, "comment", id)
 		case ok:
 			p.logger.Info("finding's thread resolved", "comment", id)
 			resolved[id] = true

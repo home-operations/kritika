@@ -517,6 +517,8 @@ Reference: [`tuning.process`](/configuration/#tuningprocess) and
 | -------------------------------------------------- | --------- | ----------------------------------------------------------------------------------------------------------- |
 | `webApi.defaultLimit`, `webApi.maxLimit`           | 50, 200   | items in a list, without and with `?limit=`. The default is at most the maximum                             |
 | `webApi.exportLimit`                               | 1000      | the findings in one export, the newest                                                                      |
+| `webApi.overviewItems`                             | 6         | the rows of each list of recent activity on the overview                                                    |
+| `webApi.overviewWindow`                            | `168h`    | how far back the overview looks for new findings and for problems                                           |
 | `webApi.heartbeatInterval`                         | `25s`     | how often an idle event stream sends a comment. Lower it below a proxy's idle timeout if live updates drop  |
 | `auth.maxFailedSignIns`, `auth.failedSignInWindow` | 10, `15m` | wrong passwords from one client address before sign-in answers `Too many failed attempts. Try again later.` |
 

@@ -185,7 +185,7 @@ var appTableGrants = []struct{ privileges, tables string }{
 	{readWrite, "users, identities, sessions, login_states, api_tokens"},
 	{"SELECT, INSERT, UPDATE", "chatgpt_sessions"},
 	{"SELECT, INSERT", "audit_events"},
-	{readWrite, "model_calls, egress_refusals, model_invocations"},
+	{readWrite, "model_calls, egress_refusals, model_invocations, problems"},
 }
 
 // grant gives the application role what requests and jobs need. Its name

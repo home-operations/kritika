@@ -40,6 +40,9 @@ const RULES: { path: RegExp; kinds: readonly EventKind[]; review?: boolean }[] =
   { path: /^\/api\/v1\/accounts$/, kinds: RUNS },
   { path: /^\/api\/v1\/queue$/, kinds: EVERY },
   { path: /^\/api\/v1\/pulls$/, kinds: RUNS },
+  // A follow-up can dismiss a finding.
+  { path: new RegExp(`^(/api/v1|${ACCOUNT})/activity$`), kinds: ['review', 'index_run', 'followup'] },
+  { path: new RegExp(`^(/api/v1|${ACCOUNT})/problems$`), kinds: ['review', 'followup'] },
   { path: new RegExp(`^${ACCOUNT}$`), kinds: ['review', 'followup'] },
   { path: new RegExp(`^${ACCOUNT}/attention$`), kinds: ['review'] },
   { path: new RegExp(`^${ACCOUNT}/queue$`), kinds: EVERY },

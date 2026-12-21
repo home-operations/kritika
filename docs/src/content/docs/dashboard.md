@@ -28,7 +28,7 @@ The account switcher selects one account or **All accounts**. Press
 
 | Page          | Use it to…                                                          |
 | ------------- | ------------------------------------------------------------------- |
-| Overview      | See running work and problems that need attention.                  |
+| Overview      | See what needs attention and what finished recently.                |
 | Pull requests | Read reviews, inspect findings and open their threads on the forge. |
 | Queue         | Find waiting, running, retrying or failed jobs.                     |
 | Repositories  | Enable repositories and inspect their configuration and code index. |
@@ -41,6 +41,19 @@ The account switcher selects one account or **All accounts**. Press
 
 Some pages are available only within an account. **All accounts** combines
 activity and usage across accounts you can read.
+
+### Overview
+
+**Needs attention** lists what kritika could not do in the last 7 days, with
+the error it met: comments it could not post, a commit status, an approval or a
+commit of fixes that the forge refused, a question it could not answer, and an
+account that it could not poll. It also lists each `.kritika.yaml` that was
+ignored or had a value dropped, failed jobs, and limits that are close or
+reached. A problem with a pull request leaves the list once a newer review of it
+completes. A failed poll leaves it once a poll succeeds.
+
+Below it are the newest reviews, embedding jobs, open findings and pull requests.
+Admins also see who signed in last on the overview of **All accounts**.
 
 ### Pull requests
 

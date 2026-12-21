@@ -114,6 +114,14 @@ func (s *fakeRetentionStore) SweepEgressRefusals(ctx context.Context, olderThan 
 	return 1, nil
 }
 
+func (s *fakeRetentionStore) SweepProblems(ctx context.Context, olderThan time.Duration) (int64, error) {
+	s.call(ctx, sweepCall{name: "problems", swept: olderThan})
+	if s.fail {
+		return 0, errors.New("db down")
+	}
+	return 1, nil
+}
+
 func (s *fakeRetentionStore) SweepModelInvocations(ctx context.Context, olderThan time.Duration) (int64, error) {
 	s.call(ctx, sweepCall{name: "modelInvocations", swept: olderThan})
 	if s.fail {
@@ -186,6 +194,7 @@ func TestRetentionSweep(t *testing.T) {
 		{"sessions", nil},
 		{"conversations", older(tuning.Get().Worker.ConversationRetention)},
 		{"egressRefusals", older(current.Get().TranscriptRetention())},
+		{"problems", older(current.Get().TranscriptRetention())},
 		{"modelInvocations", older(current.Get().TranscriptRetention())},
 		{"similarExclusions", nil},
 		// No IndexReady: the index work follows at once.
@@ -253,7 +262,7 @@ func TestRetentionSweep(t *testing.T) {
 // take the index schema's lock. Once it closes, they run: at once, not at the
 // next tick.
 func TestRetentionSweepHoldsIndexWorkUntilReady(t *testing.T) {
-	ordinary := []string{"modelCalls", "diffs", "sessions", "conversations", "egressRefusals", "modelInvocations", "similarExclusions"}
+	ordinary := []string{"modelCalls", "diffs", "sessions", "conversations", "egressRefusals", "problems", "modelInvocations", "similarExclusions"}
 	for _, tc := range []struct {
 		name string
 		// every is the sweep interval, and passes how many passes run before

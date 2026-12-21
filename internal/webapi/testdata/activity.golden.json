@@ -1,0 +1,65 @@
+{
+  "reviews": [
+    {
+      "account": "github/alpha",
+      "id": "rev-1",
+      "pull": {
+        "repository": "alpha/one",
+        "number": 7,
+        "title": "Add widgets",
+        "url": "https://git.example/alpha/one/pulls/7"
+      },
+      "status": "completed",
+      "error": "",
+      "findings": {
+        "p0": 1,
+        "p1": 0,
+        "p2": 2
+      },
+      "finishedAt": "2026-09-01T12:01:30Z"
+    }
+  ],
+  "indexRuns": [
+    {
+      "account": "github/alpha",
+      "id": "ix-1",
+      "repository": "alpha/one",
+      "mode": "full",
+      "status": "completed",
+      "chunkCount": 1200,
+      "error": "",
+      "finishedAt": "2026-09-01T12:01:30Z"
+    }
+  ],
+  "findings": [
+    {
+      "account": "github/alpha",
+      "id": "f-1",
+      "reviewId": "rev-1",
+      "pull": {
+        "repository": "alpha/one",
+        "number": 7,
+        "title": "Add widgets",
+        "url": "https://git.example/alpha/one/pulls/7"
+      },
+      "severity": "p0",
+      "title": "Nil map write",
+      "path": "a.go",
+      "firstSeenAt": "2026-09-01T12:01:30Z"
+    }
+  ],
+  "pulls": [
+    {
+      "account": "github/alpha",
+      "pull": {
+        "repository": "alpha/one",
+        "number": 7,
+        "title": "Add widgets",
+        "url": "https://git.example/alpha/one/pulls/7"
+      },
+      "author": "ada",
+      "draft": false,
+      "openedAt": "2026-09-01T12:00:00Z"
+    }
+  ]
+}

@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"maps"
 	"sync"
 	"testing"
 	"time"
@@ -233,4 +234,50 @@ func waitPublicationJob(t *testing.T, h *agenticHarness, id string) {
 		})
 		return err == nil && completed
 	})
+}
+
+// refusingForge refuses the inline review and the commit status of a finished
+// review, as an App that lost a permission does.
+type refusingForge struct{ *localForge }
+
+func (f refusingForge) CreateReview(context.Context, string, string, int, string, []forge.InlineComment) ([]int64, error) {
+	return nil, errors.New("403 Resource not accessible by integration")
+}
+
+func (f refusingForge) SetStatus(context.Context, string, string, string, forge.StatusState, string) error {
+	return errors.New("403 Resource not accessible by integration")
+}
+
+// TestPublicationRecordsWhatTheForgeRefused: a review completes without the
+// inline comments and the commit status that the forge refused, and each is
+// recorded against it.
+func TestPublicationRecordsWhatTheForgeRefused(t *testing.T) {
+	h := newAgenticHarness(t, 1996)
+	h.setForges(&forges{f: refusingForge{h.lf}})
+	h.sm.reset(scriptSubmit)
+	h.dispatch(t, h.head)
+	id, status, why := h.waitReview(t, h.head)
+	if status != "completed" {
+		t.Fatalf("review = %s: %s", status, why)
+	}
+	waitPublicationJob(t, h, id)
+	got := map[store.ProblemKind]string{}
+	if err := h.st.WithAccount(h.ctx, h.account.ID(), func(tx pgx.Tx) error {
+		rows, err := store.ListProblems(h.ctx, tx, time.Now().Add(-time.Hour), 50)
+		for _, r := range rows {
+			if r.ReviewID == id && r.PullRequest.Number == h.number {
+				got[r.Kind] = r.Error
+			}
+		}
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	const refused = ": 403 Resource not accessible by integration"
+	want := map[store.ProblemKind]string{
+		store.ProblemInlineComments: "inline review not posted" + refused, store.ProblemCommitStatus: "commit status not set" + refused,
+	}
+	if !maps.Equal(got, want) {
+		t.Fatalf("problems = %v, want %v", got, want)
+	}
 }

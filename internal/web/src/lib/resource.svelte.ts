@@ -123,10 +123,10 @@ function isLiveEvent(v: unknown): v is LiveEvent {
 // events.
 const JOB_POLL_MS = 15_000;
 
-// pollJobs calls refetch every JOB_POLL_MS. It returns the stop, so it
-// drops straight into an $effect.
-export function pollJobs(refetch: () => void): () => void {
-  const t = setInterval(refetch, JOB_POLL_MS);
+// pollJobs calls refetch every JOB_POLL_MS, or every everyMs. It returns the
+// stop, so it drops straight into an $effect.
+export function pollJobs(refetch: () => void, everyMs = JOB_POLL_MS): () => void {
+  const t = setInterval(refetch, everyMs);
   return () => clearInterval(t);
 }
 

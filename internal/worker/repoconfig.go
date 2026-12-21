@@ -277,7 +277,7 @@ func (w *Review) recordSkip(ctx context.Context, e earlyEnd, reason string) erro
 			e.skip = reason
 			state, desc := e.status(store.ReviewSkipped, "")
 			if err := w.setEndStatus(ctx, e, state, desc); err != nil {
-				e.logger.Warn("commit status not set", "error", err)
+				w.statusNotSet(ctx, e.ended(), err)
 			}
 			return nil
 		}

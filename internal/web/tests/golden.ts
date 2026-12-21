@@ -45,6 +45,8 @@ export const findingSummary = golden<T.FindingSummary>('finding_summary');
 export const analytics = golden<T.Analytics>('analytics');
 export const dependencyDrift = golden<T.DependencyDrift[]>('dependency_drift');
 export const attention = golden<T.Attention>('attention');
+export const activity = golden<T.Activity>('activity');
+export const problem = golden<T.Problem>('problem');
 export const rule = golden<T.Rule>('rule');
 export const usageSeries = golden<T.UsageSeries>('usage_series');
 export const liveEvent = golden<T.LiveEvent>('event');
@@ -111,6 +113,9 @@ export function defaultApi(): [RegExp, Body][] {
     [/\/api\/v1\/me$/, me],
     [/\/api\/v1\/accounts$/, [accountSummary]],
     [/\/api\/v1\/queue$/, instanceQueue],
+    // The instance's and an account's.
+    [/\/activity$/, activity],
+    [/\/problems$/, [] satisfies T.Problem[]],
     [/\/api\/v1\/analytics$/, { ...analytics, current: { ...analytics.current, medianReviewMs: null, medianMergeMs: null }, repositories: analytics.repositories.map((r) => ({ ...r, account: SLUG })), refusals: analytics.refusals.map((r) => ({ ...r, account: SLUG })) }],
     [/\/api\/v1\/usage$/, usageSeries],
     [/\/api\/v1\/pulls$/, pageOf([{ ...pull, account: SLUG }])],

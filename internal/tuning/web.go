@@ -26,8 +26,14 @@ type WebAPI struct {
 	WriteTimeout time.Duration `env:"KRITIKA_TUNING_WEB_API_WRITE_TIMEOUT" envDefault:"30s" yaml:"writeTimeout,omitempty"`
 	// PullFollowups bounds the follow-ups a pull request's detail lists.
 	PullFollowups int `env:"KRITIKA_TUNING_WEB_API_PULL_FOLLOWUPS" envDefault:"200" yaml:"pullFollowups,omitempty"`
-	// RulesRepoPage is how many repositories one read of the rules list
-	// takes.
+	// OverviewItems is how many rows each of the overview's lists of recent
+	// activity has.
+	OverviewItems int `env:"KRITIKA_TUNING_WEB_API_OVERVIEW_ITEMS" envDefault:"6" yaml:"overviewItems,omitempty"`
+	// OverviewWindow is how far back the overview looks for new findings and
+	// for problems.
+	OverviewWindow time.Duration `env:"KRITIKA_TUNING_WEB_API_OVERVIEW_WINDOW" envDefault:"168h" yaml:"overviewWindow,omitempty"`
+	// RulesRepoPage is how many repositories one read of the rules list, or
+	// of the overview's problems, takes.
 	RulesRepoPage int `env:"KRITIKA_TUNING_WEB_API_RULES_REPO_PAGE" envDefault:"500" yaml:"rulesRepoPage,omitempty"`
 	// RecentIndexRuns is how many index runs a repository's detail lists.
 	RecentIndexRuns int `env:"KRITIKA_TUNING_WEB_API_RECENT_INDEX_RUNS" envDefault:"20" yaml:"recentIndexRuns,omitempty"`

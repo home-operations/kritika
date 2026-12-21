@@ -410,6 +410,8 @@ var golden = map[string]any{
 	"webApi.clientBuffer":          64,
 	"webApi.writeTimeout":          30 * time.Second,
 	"webApi.pullFollowups":         200,
+	"webApi.overviewItems":         6,
+	"webApi.overviewWindow":        7 * 24 * time.Hour,
 	"webApi.rulesRepoPage":         500,
 	"webApi.recentIndexRuns":       20,
 	"webApi.indexChunkLimit":       200,

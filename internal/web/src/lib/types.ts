@@ -837,6 +837,86 @@ export interface AccountFinding extends Finding {
   lastSeenAt: string;
 }
 
+// Activity is what last happened in one account, or in every account the
+// viewer can read, each list the newest first.
+export interface Activity {
+  reviews: RecentReview[];
+  indexRuns: RecentIndexRun[];
+  findings: RecentFinding[];
+  pulls: RecentPull[];
+}
+
+export interface RecentReview {
+  account: string;
+  id: string;
+  pull: PullRef;
+  status: ReviewStatus;
+  error: string;
+  findings: SeverityCounts;
+  finishedAt: string;
+}
+
+export interface RecentIndexRun {
+  account: string;
+  id: string;
+  repository: string;
+  mode: 'full' | 'incremental';
+  status: IndexRunStatus;
+  chunkCount: number;
+  error: string;
+  finishedAt: string;
+}
+
+// reviewId is the latest review that reported the finding.
+export interface RecentFinding {
+  account: string;
+  id: string;
+  reviewId: string;
+  pull: PullRef;
+  severity: Severity;
+  title: string;
+  path: string;
+  firstSeenAt: string;
+}
+
+export interface RecentPull {
+  account: string;
+  pull: PullRef;
+  author: string;
+  draft: boolean;
+  openedAt: string;
+}
+
+// ProblemKind is what a forge refused (the first eight), a comment left
+// unanswered, a .kritika.yaml that was ignored or lost values, or an account
+// entry that no connection serves.
+export type ProblemKind =
+  | 'inline_comments'
+  | 'commit_status'
+  | 'approval'
+  | 'fixes'
+  | 'summary'
+  | 'threads'
+  | 'poll'
+  | 'repository_sync'
+  | 'followup'
+  | 'config'
+  | 'unserved';
+
+// Problem is something kritika could not do, or a configuration it could not
+// take. at is null for a configuration, which stands until someone changes it.
+export interface Problem {
+  account: string;
+  kind: ProblemKind;
+  error: string;
+  count: number;
+  at: string | null;
+  repository?: string;
+  pull?: PullRef;
+  reviewId?: string;
+  commentId?: number;
+}
+
 export interface RunnerRun {
   id: string;
   phase: string;

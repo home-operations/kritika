@@ -6,6 +6,7 @@ import (
 	"golang.org/x/sync/errgroup"
 
 	"github.com/home-operations/kritika/internal/forge"
+	"github.com/home-operations/kritika/internal/store"
 )
 
 // The sticky summary must exist first. Inline delivery is best effort and
@@ -23,7 +24,7 @@ func (p *publishPhase) postInlineAndStatus(ctx context.Context, inline []forge.I
 	ids, err := p.client.CreateReview(ctx, owner, repo, p.pr.number, p.pr.headSHA, inline)
 	inlineDone()
 	if err := status.Wait(); err != nil {
-		p.logger.Warn("commit status not set", "error", err)
+		p.problem(store.ProblemCommitStatus, "commit status not set", err)
 	}
 	return ids, err
 }

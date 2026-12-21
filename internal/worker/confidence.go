@@ -338,13 +338,13 @@ func skipVerdict(carried *review.Confidence, gate bool, reason string) (forge.St
 // The head is the one that the skip was just decided for. scope is
 // judgeApproval's word on the pull request as it stands, open the findings
 // that the carried review left standing, and own the paths of the patch that
-// changedOwn gives.
+// changedOwn gives. It returns what the forge refused.
 func carryApproval(
 	ctx context.Context, logger *slog.Logger, scope approvalScope, client forge.Client, pr *pullRequest,
 	settings configfile.Settings, carried *review.Confidence, open review.Counts, own []string,
-) {
+) []store.Problem {
 	if !settings.Review.Approve {
-		return
+		return nil
 	}
 	// With no score carried the skip has no verdict to apply, unless the
 	// approval it stands on is one kritika must no longer give: the findings
@@ -352,8 +352,9 @@ func carryApproval(
 	// kritika committed fixes to the pull request.
 	if carried == nil && open.Within(settings.Review.ApproveFindings) && scope != approvalOutOfScope &&
 		!settings.Confidence.RepoUnscored && len(own) == 0 && !pr.applied.Any() {
-		return
+		return nil
 	}
 	p := &publishPhase{client: client, pr: pr, settings: settings, confidence: carried, ownChanged: own, logger: logger}
 	p.approve(ctx, open, true, scope)
+	return p.problems
 }
