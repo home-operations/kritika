@@ -79,12 +79,15 @@ type Worker struct {
 	// publishHeadroom together.
 	ConfidenceTimeout time.Duration `env:"KRITIKA_TUNING_WORKER_CONFIDENCE_TIMEOUT" envDefault:"2m" yaml:"confidenceTimeout,omitempty"`
 	// ConfidenceMaxOutputTokens bounds the scorer's answer: a score and a
-	// sentence or two, with room for a reasoning model's thinking.
-	ConfidenceMaxOutputTokens int64 `env:"KRITIKA_TUNING_WORKER_CONFIDENCE_MAX_OUTPUT_TOKENS" envDefault:"4096" yaml:"confidenceMaxOutputTokens,omitempty"` //nolint:lll // a struct tag does not wrap
+	// sentence or two, with room for a reasoning model's thinking. An
+	// answer cut off here is asked for once more in what is left of
+	// confidenceTimeout, so a cap that takes most of that time to reach
+	// leaves none for the second answer.
+	ConfidenceMaxOutputTokens int64 `env:"KRITIKA_TUNING_WORKER_CONFIDENCE_MAX_OUTPUT_TOKENS" envDefault:"8192" yaml:"confidenceMaxOutputTokens,omitempty"` //nolint:lll // a struct tag does not wrap
 	// ConfidenceBudgetShare is how many times the agent's prompt budget the
 	// scorer's prompt can take, up to ConfidenceBudgetCap tokens and never
-	// less than the agent's. The scorer makes one call with no tool outputs
-	// to leave room for, and the diff is what its risk rating rests on.
+	// less than the agent's. The scorer's call has no tool outputs to leave
+	// room for, and the diff is what its risk rating rests on.
 	ConfidenceBudgetShare int `env:"KRITIKA_TUNING_WORKER_CONFIDENCE_BUDGET_SHARE" envDefault:"2" yaml:"confidenceBudgetShare,omitempty"`
 	// ConfidenceBudgetCap bounds the scorer's prompt budget, so that an
 	// agent budget set for a large context does not double past what the

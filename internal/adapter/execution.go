@@ -42,6 +42,10 @@ type Execution struct {
 	// pinned to the model a floating alias selected. Empty, the route's
 	// reference is the key.
 	FallbackKey string
+	// OnFallback says that the call's own model is the fallback of the one
+	// configured for the call, whose answer an earlier Execution could not
+	// use. The metrics then route the call as the fallback's.
+	OnFallback bool
 
 	invocation string
 	call       Call
@@ -136,6 +140,9 @@ func (e *Execution) Begin(ctx context.Context) error {
 
 func (e *Execution) invoke(ctx context.Context, req model.StepRequest) (model.StepResponse, error) {
 	e.Served, e.servedModel, e.route = e.call.Route, string(e.call.Ref), metrics.RoutePrimary
+	if e.OnFallback {
+		e.route = metrics.RouteFallback
+	}
 	if err := e.Begin(ctx); err != nil {
 		return model.StepResponse{}, err
 	}

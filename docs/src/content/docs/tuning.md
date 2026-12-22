@@ -326,11 +326,18 @@ kritika refuses these combinations:
   `jobTimeout` leaves, and `jobTimeout.runnerDeadline` over the runner
   deadline that it leaves.
 
-Two more values matter for particular providers:
+Three more values matter for particular providers:
 
 - `agent.maxOutputTokensPerStep` (16384) is the most output that one step
   can produce. A reasoning model at a high
   [`effort`](/models/#effort) can spend it before it calls a tool.
+- `worker.confidenceMaxOutputTokens` (8192) is the same limit for the
+  scorer. If the log says `confidence not scored` and that the model `was
+  cut off`, lower `confidence.effort` or raise this value. A model that
+  needs most of `worker.confidenceTimeout` to reach the limit leaves no time
+  for the [second call](/confidence/#the-score). A
+  [ChatGPT plan](/models/#chatgpt-plans) takes no limit from kritika, so
+  only the effort helps there.
 - `model.planPause` (`15m`) is how long kritika sends nothing on a
   [ChatGPT plan](/models/#chatgpt-plans) after the plan refused a step for
   its usage limit.

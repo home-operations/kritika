@@ -90,10 +90,16 @@ kritika_model_tokens_total{account="onedr0p",direction="output",model="openai/gp
 	if v := testutil.ToFloat64(m.modelUnpriced.WithLabelValues("onedr0p", "claude-sonnet-5-5", "confidence")); v != 1 {
 		t.Fatalf("unpriced calls = %v, want only the one that answered", v)
 	}
+	// The provider was paid for an answer that kritika could not use.
+	m.ModelCall("onedr0p", "claude-sonnet-5-6", "confidence", RoutePrimary, "error", 6000, 0, 8192, 0.14, false)
+	if out, cost := testutil.ToFloat64(m.modelTokens.WithLabelValues("onedr0p", "claude-sonnet-5-6", "confidence", "output")),
+		testutil.ToFloat64(m.modelCost.WithLabelValues("onedr0p", "claude-sonnet-5-6", "confidence")); out != 8192 || cost != 0.14 {
+		t.Fatalf("an unusable answer added %v output tokens and $%v, want what it cost", out, cost)
+	}
 	if n := testutil.CollectAndCount(m.modelUnpriced); n != 1 {
 		t.Fatalf("unpriced call series = %d", n)
 	}
-	if n := testutil.CollectAndCount(m.modelCalls); n != 4 {
+	if n := testutil.CollectAndCount(m.modelCalls); n != 5 {
 		t.Fatalf("model call series = %d", n)
 	}
 	if v := testutil.ToFloat64(m.modelCalls.WithLabelValues("onedr0p", "claude-sonnet-5-5", "confidence", RouteFallback, "ok")); v != 1 {

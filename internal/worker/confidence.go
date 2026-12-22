@@ -1,7 +1,9 @@
 package worker
 
 import (
+	"cmp"
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"slices"
@@ -77,21 +79,12 @@ func (p *publishPhase) checkMonthCap(ctx context.Context) error {
 	return nil
 }
 
-// score asks ref for the score. It records the call against the review and
+// score asks ref for the score. It records each call against the review and
 // charges it to the account.
 func (p *publishPhase) score(
 	ctx context.Context, ref configfile.ModelRef, res review.Result, diff string, changed, renamed, unfinished []string,
 ) (review.Confidence, error) {
 	if err := p.checkMonthCap(ctx); err != nil {
-		return review.Confidence{}, err
-	}
-	// Without a limit, a confidence model that hangs, or a long Retry-After,
-	// will spend the score's whole time. With a fallback on another provider, its attempts
-	// get at most half of what is left. An attempt that the model answered
-	// without the score is billed all the same.
-	call, err := p.structured(ref, p.settings.Confidence.Fallback, store.ModelCallConfidence, store.RoleConfidence,
-		"confidence", true)
-	if err != nil {
 		return review.Confidence{}, err
 	}
 	body, err := p.pullBody(ctx)
@@ -135,19 +128,10 @@ func (p *publishPhase) score(
 			DefaultBranch: defaultBranch, BaseOf: baseOf, Below: stackBelow(ctx, p.client, p.pr, p.logger),
 			Body: body, Changed: changed, Diff: diff, Bumps: bumps, Dismissed: dismissedFindings(slices.Concat(p.prior.dismissed, p.answered)),
 		}, res, rec, history, earlier, system, confidenceBudget(p.settings.Agent.MaxPromptTokens)),
-		Model: ref.Model(), Session: "confidence-" + p.reviewID, Effort: p.settings.Confidence.Effort,
+		Session: "confidence-" + p.reviewID, Effort: p.settings.Confidence.Effort,
 		Schema: review.ConfidenceSchema(), SchemaName: "confidence", MaxTokens: tuning.Get().Worker.ConfidenceMaxOutputTokens,
 	}
-	var resp model.CompletionResponse
-	complete := func(ctx context.Context) error {
-		var err error
-		resp, err = call.Complete(ctx, req)
-		return err
-	}
-	if err := p.w.withLease(ctx, p.account, string(ref), p.file.Slots(p.account, ref), p.jobID, complete); err != nil {
-		return review.Confidence{}, err
-	}
-	parsed, err := review.ParseConfidence(resp.Raw, p.pr.repository, listed)
+	parsed, served, err := p.askJudge(ctx, ref, req, listed)
 	if err != nil {
 		return review.Confidence{}, err
 	}
@@ -161,11 +145,11 @@ func (p *publishPhase) score(
 	// model that keeps giving no level fails the schema, one whose rating
 	// the steps keep holding up reads a version step lighter than the rule.
 	if parsed.Defaulted() {
-		p.logger.Info("confidence risk given as no level", "model", resp.Model, "given", parsed.RiskGiven, "risk", parsed.Risk)
+		p.logger.Info("confidence risk given as no level", "model", served, "given", parsed.RiskGiven, "risk", parsed.Risk)
 		p.w.Metrics.ConfidenceHeld(p.account.Key(), "risk")
 	}
 	c := review.Confidence{
-		Threshold: p.settings.Confidence.Threshold, Reason: parsed.Reason, Risk: parsed.Risk, Model: resp.Model, Rubric: rubric,
+		Threshold: p.settings.Confidence.Threshold, Reason: parsed.Reason, Risk: parsed.Risk, Model: served, Rubric: rubric,
 		Bumps: review.BumpVerdicts(bumps, parsed.Reaches), OneBump: review.OneBump(diff), Concern: concerned(parsed.Concern, earlier),
 	}
 	if floor, at := review.StepFloor(listed, parsed.Reaches); c.HoldStep(floor, at) {
@@ -181,6 +165,63 @@ func (p *publishPhase) score(
 		p.w.Metrics.ConfidenceHeld(p.account.Key(), "floor")
 	}
 	return c, nil
+}
+
+// askJudge asks ref for the judge's answer to req, and returns it with the
+// model that gave it. listed is the bumps that the judge is shown. An answer
+// that cannot be used is asked for once more, in what is left of ctx: of the
+// fallback where one is set, which takes the call as it does when a request
+// fails, and of ref otherwise.
+func (p *publishPhase) askJudge(
+	ctx context.Context, ref configfile.ModelRef, req model.CompletionRequest, listed []review.Bump,
+) (review.Parsed, string, error) {
+	fallback := p.settings.Confidence.Fallback
+	parsed, served, err := p.askOnce(ctx, ref, fallback, false, req, listed)
+	if !errors.Is(err, model.ErrNoAnswer) || ctx.Err() != nil {
+		return parsed, served, err
+	}
+	next := cmp.Or(fallback, ref)
+	p.logger.Warn("confidence answer not usable; asking again", "model", ref, "next", next, "error", err)
+	// The answer that could not be used was charged too.
+	if err := p.checkMonthCap(ctx); err != nil {
+		return review.Parsed{}, "", err
+	}
+	return p.askOnce(ctx, next, "", fallback != "", req, listed)
+}
+
+// askOnce makes one call with req, on one of ref's slots, and reads the
+// judge's answer. It returns the answer with the model that gave it. The
+// error is ErrNoAnswer when a model answered and the answer cannot be used.
+// onFallback is Execution.OnFallback.
+func (p *publishPhase) askOnce(
+	ctx context.Context, ref, fallback configfile.ModelRef, onFallback bool, req model.CompletionRequest, listed []review.Bump,
+) (review.Parsed, string, error) {
+	// Without a limit, a confidence model that hangs, or a long Retry-After,
+	// will spend the score's whole time. With a fallback on another provider,
+	// its attempts get at most its provider's share of what is left. An
+	// attempt that the model answered without the score is billed all the
+	// same.
+	call, err := p.structured(ref, fallback, store.ModelCallConfidence, store.RoleConfidence, "confidence", true)
+	if err != nil {
+		return review.Parsed{}, "", err
+	}
+	call.OnFallback = onFallback
+	var parsed review.Parsed
+	req.Check = func(raw string) error {
+		var err error
+		parsed, err = review.ParseConfidence(raw, p.pr.repository, listed)
+		return err
+	}
+	var resp model.CompletionResponse
+	complete := func(ctx context.Context) error {
+		var err error
+		resp, err = call.Complete(ctx, req)
+		return err
+	}
+	if err := p.w.withLease(ctx, p.account, string(ref), p.file.Slots(p.account, ref), p.jobID, complete); err != nil {
+		return review.Parsed{}, "", err
+	}
+	return parsed, resp.Model, nil
 }
 
 // dependencyHistory is how the last merged change to each dependency that

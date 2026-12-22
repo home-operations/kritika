@@ -301,7 +301,7 @@ all model responses passed. Inspect `error` and `check_error` in the report.
 finding ceilings, with a separate fixture corpus. It makes sure that score
 ranges and risk ratings are as expected for a documentation-only change,
 production data loss and an administrative grant. The output-token default is
-4096, as in the worker.
+8192, as in the worker.
 
 ```sh
 env KRITIKA_BENCH_EFFORT=high mise run test -- -tags bench ./bench/ -run '^TestConfidenceBench$' -v -count=1 -timeout 30m
