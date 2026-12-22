@@ -257,7 +257,7 @@
             <tbody>
               {#each paged.items as f, i (f.id)}
                 <!-- The title opens the inspector. The row is a larger pointer target. -->
-                <tr class="finding-row cursor-pointer" class:selected={i === selected} data-index={i} onclick={(e) => onRowClick(e, f)}>
+                <tr class={['finding-row cursor-pointer', { selected: i === selected }]} data-index={i} onclick={(e) => onRowClick(e, f)}>
                   <td class="finding-main">
                     <a class="finding-link block overflow-hidden text-ellipsis text-ink text-ui-md [font-weight:550]" href={href(reviewOf(f))} aria-current={i === selected ? 'true' : undefined} aria-haspopup="dialog" onclick={(e) => onTitleClick(e, f)}>{f.title}</a>
                     <span class="finding-sub block mt-0.5 overflow-hidden text-ellipsis text-ui-xs text-muted">{f.explanation}</span>

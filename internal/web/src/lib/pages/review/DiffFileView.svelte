@@ -58,8 +58,8 @@
           <table class="diff">
             <tbody>
               {#each file.lines as l, i (i)}
-                {@const anchored = l.newNo !== null && l.kind !== 'del' ? byLine.get(l.newNo) : undefined}
-                <tr class="dl dl-{l.kind}" class:dl-marked={anchored}>
+                {const anchored = $derived(l.newNo !== null && l.kind !== 'del' ? byLine.get(l.newNo) : undefined)}
+                <tr class={['dl', `dl-${l.kind}`, { 'dl-marked': anchored }]}>
                   <td class="ln" aria-hidden="true">{l.oldNo ?? ''}</td>
                   <td class="ln" aria-hidden="true">{l.newNo ?? ''}</td>
                   <td class="code"><span class="sign inline-block w-[1.2em] text-muted select-none" aria-hidden="true">{l.kind === 'add' ? '+' : l.kind === 'del' ? '-' : ' '}</span>{#if highlighted?.[i]}<Tokens line={highlighted[i]} />{:else}{l.text}{/if}</td>

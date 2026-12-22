@@ -194,8 +194,8 @@
         </a>
         <p class="menu-heading mt-1.5 mx-0 mb-0.5 py-0 px-2.5 text-ui-xs text-muted">Accounts</p>
         {#each me.accounts as slug (slug)}
-          {@const on = slug === currentSlug}
-          {@const host = me.accountHosts?.[slug]}
+          {const on = $derived(slug === currentSlug)}
+          {const host = $derived(me.accountHosts?.[slug])}
           <a class="menu-item mono flex items-center gap-2 py-1.5 px-3 text-ink text-ui-md whitespace-nowrap" href={href(pageIn(router.route, slug))} aria-current={on ? 'true' : undefined}>
             <span class="menu-check inline-flex w-[15px] flex-none">{#if on}<Icon path={mdiCheck} size={14} />{/if}</span>
             <span class="account-slug">{slug}</span>
@@ -241,8 +241,7 @@
 
 {#snippet live()}
   <span
-    class="live [--live:var(--ok)] inline-flex items-center gap-1.5 py-0 px-1 text-ui-sm text-muted whitespace-nowrap"
-    class:live-down={stream.down}
+    class={['live [--live:var(--ok)] inline-flex items-center gap-1.5 py-0 px-1 text-ui-sm text-muted whitespace-nowrap', { 'live-down': stream.down }]}
     aria-live="polite"
     title={stream.down ? `Live updates stopped at ${stamp(stream.since)}; this page may be out of date.` : 'Live updates on'}
   >
@@ -257,8 +256,8 @@
       {#each [...new Set(instanceTabs.map((t) => t.group))] as group (group)}
         <p class="workspace-heading mt-4 mx-3 mb-1.5 text-muted text-ui-xs uppercase tracking-[0.04em]">{group}</p>
         {#each instanceTabs.filter((t) => t.group === group) as t (t.label)}
-          {@const on = isInstanceTab(t, router.route)}
-          <a class="section-tab inline-flex items-center gap-1.5 border-solid border-b-transparent no-underline text-ui-md whitespace-nowrap min-h-9 py-2 px-3 border-0 rounded-md text-muted" class:active={on} aria-current={on ? 'page' : undefined} href={href(t.route)} {@attach on && revealInNav}>
+          {const on = $derived(isInstanceTab(t, router.route))}
+          <a class={['section-tab inline-flex items-center gap-1.5 border-solid border-b-transparent no-underline text-ui-md whitespace-nowrap min-h-9 py-2 px-3 border-0 rounded-md text-muted', { active: on }]} aria-current={on ? 'page' : undefined} href={href(t.route)} {@attach on && revealInNav}>
             <Icon path={t.icon} size={15} />
             <span class="section-label inline-flex flex-col" data-label={t.label}>{t.label}</span>
           </a>
@@ -270,8 +269,8 @@
       {#each NAV_GROUPS as group (group.label)}
         <p class="workspace-heading mt-4 mx-3 mb-1.5 text-muted text-ui-xs uppercase tracking-[0.04em]">{group.label}</p>
         {#each group.sections.filter((s) => !SECTIONS[s].admin || me?.admin) as s (s)}
-          {@const on = currentSection === s}
-          <a class="section-tab inline-flex items-center gap-1.5 border-solid border-b-transparent no-underline text-ui-md whitespace-nowrap min-h-9 py-2 px-3 border-0 rounded-md text-muted" class:active={on} aria-current={on ? 'page' : undefined}
+          {const on = $derived(currentSection === s)}
+          <a class={['section-tab inline-flex items-center gap-1.5 border-solid border-b-transparent no-underline text-ui-md whitespace-nowrap min-h-9 py-2 px-3 border-0 rounded-md text-muted', { active: on }]} aria-current={on ? 'page' : undefined}
             href={href(reportingRoute(SECTIONS[s].home(currentSlug), router.route))}>
             <Icon path={sectionIcon[s]} size={15} />
             <span class="section-label inline-flex flex-col" data-label={SECTIONS[s].label}>{SECTIONS[s].label}</span>

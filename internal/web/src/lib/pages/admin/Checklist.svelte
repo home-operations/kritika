@@ -38,7 +38,7 @@
 {#snippet steps()}
   <ul class="checklist flex flex-col gap-2 m-0 py-3 px-4 list-none text-ui-md">
     {#each items as item (item.label)}
-      <li class:done={item.done}>
+      <li class={{ done: item.done }}>
         <span class="check-mark inline-flex flex-none mt-0.5 text-muted"><Icon path={item.done ? mdiCheck : mdiCircleOutline} size={14} label={item.done ? 'done' : 'to do'} /></span>
         <span class="check-text flex flex-col gap-0.5">
           <!-- The mustache keeps the separator at the conditional boundary. -->

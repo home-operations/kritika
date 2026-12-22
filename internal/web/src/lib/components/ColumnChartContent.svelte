@@ -131,7 +131,7 @@
                 <rect class="chart-hover fill-[color-mix(in_srgb,_var(--text)_5%,_transparent)]" x={band * active} y={0} width={band} height={context.height} />
               {/if}
               {#each rows as r, i (r.key)}
-                <g class="chart-col [transition:opacity_0.1s]" class:dim={active >= 0 && active !== i}>
+                <g class={['chart-col [transition:opacity_0.1s]', { dim: active >= 0 && active !== i }]}>
                   {#each series as s, j (s.label)}
                     {#if r.values[j]! > 0}
                       <Bar

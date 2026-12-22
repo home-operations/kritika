@@ -60,7 +60,7 @@
 {/snippet}
 
 {#each shown as p, i (i)}
-  {@const to = target(p)}
+  {const to = $derived(target(p))}
   {#if to}
     <a class="attention-item" href={href(to.route)}>{@render content(p)}<span class="attention-action text-accent text-ui-sm">{to.label} →</span></a>
   {:else}

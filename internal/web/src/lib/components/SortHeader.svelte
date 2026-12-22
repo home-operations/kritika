@@ -12,7 +12,7 @@
 <th scope="col" class={klass} aria-sort={state}>
   <button type="button" class="sort-button" onclick={() => sorter.toggle(key)}>
     <span>{label}</span>
-    <span class="sort-icon" class:sort-active={state !== 'none'}>
+    <span class={['sort-icon', { 'sort-active': state !== 'none' }]}>
       <Icon path={state === 'ascending' ? mdiArrowUp : state === 'descending' ? mdiArrowDown : mdiSwapVertical} size={12} />
     </span>
   </button>

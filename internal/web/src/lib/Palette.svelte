@@ -178,7 +178,7 @@
               <Icon path={row.icon} size={14} />
               <span class="row-main flex-auto min-w-0 flex flex-col">
                 <span class="row-title font-medium overflow-hidden text-ellipsis whitespace-nowrap">{row.label}</span>
-                {#if row.hint}<span class="row-sub inline-flex items-center gap-1 text-muted text-ui-sm" class:mono={!row.words}>{row.hint}</span>{/if}
+                {#if row.hint}<span class={['row-sub inline-flex items-center gap-1 text-muted text-ui-sm', { mono: !row.words }]}>{row.hint}</span>{/if}
               </span>
             </Command.Item>
           {/each}

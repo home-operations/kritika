@@ -93,7 +93,7 @@
       }}
     >
       {#snippet child({ props })}
-        {@const active = suggestions.find((s) => optionId(s.label) === props['aria-activedescendant'])}
+        {const active = $derived(suggestions.find((s) => optionId(s.label) === props['aria-activedescendant']))}
         <!-- A live refresh can remove the highlighted option without closing the list. -->
         <input
           {...props}

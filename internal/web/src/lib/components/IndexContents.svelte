@@ -76,7 +76,7 @@
             </thead>
             <tbody>
               {#each files.items as f, i (f.path)}
-                {@const panelId = `${tableId}-${i}`}
+                {const panelId = $derived(`${tableId}-${i}`)}
                 <tr>
                   <td class="mono small text-ui-sm">{f.path}</td>
                   <td>{f.language || '—'}</td>

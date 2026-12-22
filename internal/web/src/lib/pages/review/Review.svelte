@@ -135,7 +135,7 @@
       <div class="meta-line flex flex-wrap items-center gap-y-1 gap-x-3 text-muted text-ui-sm">
         {#if ref}<a class="mono" href={href(pullRoute(slug, ref))} onclick={openLatest}>{ref.repository}#{ref.number}</a>{/if}
         {#if p}
-          {@const life = lifecycle(p)}
+          {const life = $derived(lifecycle(p))}
           <span class="lifecycle-badge tone-{life.tone}"><Icon path={life.icon} size={13} /> {life.label}</span>
           <span>by <strong>{p.author}</strong></span>
           <HelpPopover label="Pull request details">

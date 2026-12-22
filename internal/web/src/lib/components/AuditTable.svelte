@@ -38,8 +38,8 @@
       </thead>
       <tbody>
         {#each paged.items as e (e.id)}
-          {@const previewId = `${tableId}-${e.id}`}
-          <tr class:row-toggles={hasDetail(e)} class:row-expanded={expanded[e.id]} onclick={(ev) => { if (hasDetail(e) && rowToggles(ev)) expanded[e.id] = !expanded[e.id]; }}>
+          {const previewId = $derived(`${tableId}-${e.id}`)}
+          <tr class={{ 'row-toggles': hasDetail(e), 'row-expanded': expanded[e.id] }} onclick={(ev) => { if (hasDetail(e) && rowToggles(ev)) expanded[e.id] = !expanded[e.id]; }}>
             <td><Time iso={e.at} /></td>
             {#if showAccount}<td class="mono">{e.account || '—'}</td>{/if}
             <td>{e.actor?.displayName ?? 'system'}</td>

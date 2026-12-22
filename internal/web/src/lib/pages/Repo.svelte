@@ -171,14 +171,14 @@
 <svelte:head><title>{fullName} · kritika</title></svelte:head>
 
 {#snippet setting(d: RepoDetail, r: Row)}
-  {@const eff = d.repoConfig?.settings ?? d.settings}
-  {@const value = r.value(eff)}
-  {@const own = r.value(d.settings)}
+  {const eff = $derived(d.repoConfig?.settings ?? d.settings)}
+  {const value = $derived(r.value(eff))}
+  {const own = $derived(r.value(d.settings))}
   <dt>{r.label}</dt>
   <dd>
-    <span class:mono={r.mono}>{value}</span>
+    <span class={{ mono: r.mono }}>{value}</span>
     {#if value !== own}
-      <span class="muted small text-ui-sm">(<span class="mono">{sourceLabel.repository}</span>; the admin's is <span class:mono={r.mono}>{own}</span>)</span>
+      <span class="muted small text-ui-sm">(<span class="mono">{sourceLabel.repository}</span>; the admin's is <span class={{ mono: r.mono }}>{own}</span>)</span>
     {:else}
       <span class="muted small text-ui-sm">({sourceLabel[d.sources[r.key] ?? 'default']})</span>
     {/if}
@@ -238,11 +238,11 @@
     </section>
     <StateView {res} retry={() => res.load()}>
       {#snippet children(d)}
-        {@const rc = d.repoConfig}
-        {@const enabled = d.enabled && (rc?.settings.enabled ?? true) ? 'yes' : 'no'}
-        {@const why = !d.reached ? 'no longer reached on the forge' : d.archived ? 'archived on GitHub' : d.turnedOn === false ? 'off in the dashboard' : d.turnedOn === true ? 'turned on in the dashboard' : d.fork && !d.enabled ? 'a fork not turned on' : 'reported by the forge'}
-        {@const rows = shown(d, settingRows)}
-        {@const agent = shown(d, agentRows)}
+        {const rc = $derived(d.repoConfig)}
+        {const enabled = $derived(d.enabled && (rc?.settings.enabled ?? true) ? 'yes' : 'no')}
+        {const why = $derived(!d.reached ? 'no longer reached on the forge' : d.archived ? 'archived on GitHub' : d.turnedOn === false ? 'off in the dashboard' : d.turnedOn === true ? 'turned on in the dashboard' : d.fork && !d.enabled ? 'a fork not turned on' : 'reported by the forge')}
+        {const rows = $derived(shown(d, settingRows))}
+        {const agent = $derived(shown(d, agentRows))}
         {#if rc?.ignored}<p class="notice border border-solid border-line bg-surface rounded-md py-2.5 px-4 text-ui-md" role="note">Repository configuration ignored: {rc.ignored}</p>{/if}
         <Collapsible title="Repository settings">
           {#snippet meta()}<span class="text-ui-sm text-muted">Reviews {enabled === 'yes' ? 'enabled' : 'disabled'} · default branch <span class="mono">{d.defaultBranch}</span></span>{/snippet}

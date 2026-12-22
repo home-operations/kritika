@@ -52,7 +52,7 @@
               {#each p.allowances as a (a.limitId)}
                 <div class="stats" aria-label={a.limitId === 'codex' ? `${p.provider} allowances` : `${p.provider} ${a.limitId} allowances`}>
                   {#each [a.primary, a.secondary].filter((w): w is ChatGPTAllowanceWindow => w !== null) as w, i (i)}
-                    {@const reset = resetTime(w)}
+                    {const reset = $derived(resetTime(w))}
                     <div class="stat">
                       <span class="stat-label text-ui-sm text-muted">{windowName(w)}</span>
                       <span class="stat-value text-[length:24px] font-bold tracking-[-0.01em] tabular-nums">{remaining(w)}% remaining</span>

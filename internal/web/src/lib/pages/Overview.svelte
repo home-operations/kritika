@@ -79,10 +79,10 @@
     <PageHeader title="Operations overview" />
     <StateView {res} layout="overview" retry={() => res.load()} isEmpty={(d) => d.length === 0} empty="You are not a member of any account yet.">
       {#snippet children(list)}
-        {@const all = totals(list)}
+        {const all = $derived(totals(list))}
         <section class="stats stats-3" aria-label="Across all accounts">
           {#if queue.data}
-            {@const w = work(queue.data)}
+            {const w = $derived(work(queue.data))}
             <StatTile label="Running now" value={wholeNumber(w.running)} href={href({ name: 'instanceQueue' })} sub={`${wholeNumber(w.waiting)} waiting${w.slots ? ` · ${wholeNumber(w.held)} of ${wholeNumber(w.slots)} model slots busy` : ''}`} />
           {:else}
             <StatTile label="Running now" pending={!queue.error}>
