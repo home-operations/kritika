@@ -1,5 +1,27 @@
 # Changelog
 
+## [0.0.136](https://github.com/home-operations/kritika/compare/0.0.135...0.0.136) (2026-12-22)
+
+
+### Features
+
+* **web:** show recent activity and kritika's own problems on the overview ([#1771](https://github.com/home-operations/kritika/issues/1771)) ([4b6fa2f](https://github.com/home-operations/kritika/commit/4b6fa2f174acb5b0aec6b91d609789dcbc69a062))
+
+
+### Bug Fixes
+
+* **confidence:** ask again when the scorer's answer is cut off or unreadable ([#1774](https://github.com/home-operations/kritika/issues/1774)) ([0e8aa03](https://github.com/home-operations/kritika/commit/0e8aa032c8f6dc3f1e45335893e62c58d63a9f73))
+
+
+### Miscellaneous Chores
+
+* **github-action:** update github-actions ([#1769](https://github.com/home-operations/kritika/issues/1769)) ([ccd61d5](https://github.com/home-operations/kritika/commit/ccd61d5fd146ebbca1f4e01586796b4272d9e93f))
+* **go:** update module github.com/anthropics/anthropic-sdk-go/v2 (v2.25.0 → v2.26.0) ([#1770](https://github.com/home-operations/kritika/issues/1770)) ([2e18c3a](https://github.com/home-operations/kritika/commit/2e18c3a8acba4450dc820b36c5c2609166015595))
+* **go:** update module github.com/openai/openai-go/v4 (v4.14.0 → v4.15.0) ([#1768](https://github.com/home-operations/kritika/issues/1768)) ([ed13a78](https://github.com/home-operations/kritika/commit/ed13a78b9239d154e91f16fca6e2f411dac80a17))
+* **mise:** update tool cosign (3.1.6 → 3.1.7) ([#1764](https://github.com/home-operations/kritika/issues/1764)) ([270af07](https://github.com/home-operations/kritika/commit/270af0788fd5dcd7de40b8ca7880e34ed88a8326))
+* **npm:** update dependency bits-ui (2.24.2 → 2.24.3) ([#1765](https://github.com/home-operations/kritika/issues/1765)) ([c148c77](https://github.com/home-operations/kritika/commit/c148c771cc14c75c466b14dcb4fdf98d357cf262))
+* **npm:** update dependency svelte (5.61.1 → 5.63.0) ([#1766](https://github.com/home-operations/kritika/issues/1766)) ([d390fa7](https://github.com/home-operations/kritika/commit/d390fa717d818b960676cedb5df3668fffe6164e))
+
 ## [0.0.135](https://github.com/home-operations/kritika/compare/0.0.134...0.0.135) (2026-12-20)
 
 
