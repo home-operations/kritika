@@ -52,13 +52,13 @@
 
 <nav class="tabs review-navigation flex gap-0.5 shadow-[inset_0_-1px_0_var(--border)] overflow-x-auto" aria-label="Review sections">
   {#each primary as t (t)}
-    <a class="tab py-[7px] px-3 text-muted border-b-2 border-solid border-b-transparent inline-flex gap-1.5 items-center whitespace-nowrap" class:active={t === tab} aria-current={t === tab ? 'page' : undefined}
+    <a class={['tab py-[7px] px-3 text-muted border-b-2 border-solid border-b-transparent inline-flex gap-1.5 items-center whitespace-nowrap', { active: t === tab }]} aria-current={t === tab ? 'page' : undefined}
       href={href(to(t, t === 'diff' ? selectedFinding || undefined : undefined))} {@attach t === tab && revealInNav}>
       <span class="tab-label inline-flex flex-col" data-label={labels[t]}>{labels[t]}</span>
       {#if t === 'diff' && d.findings.length}<span class="tab-count text-ui-xs bg-panel border border-solid border-line rounded-sm py-0 px-1.5 font-semibold" aria-hidden="true">{d.findings.length}</span>{/if}
     </a>
   {/each}
-  <label class="run-details-picker ml-auto flex items-center py-1 pl-2" class:active={inRun}>
+  <label class={['run-details-picker ml-auto flex items-center py-1 pl-2', { active: inRun }]}>
     <span class="sr-only">Run details</span>
     <select aria-label="Run details" value={inRun ? tab : ''} onchange={(e) => navigate(to(e.currentTarget.value as ReviewTab))}>
       <option value="" disabled>Run details</option>

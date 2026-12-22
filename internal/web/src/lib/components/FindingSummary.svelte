@@ -90,7 +90,7 @@
         </thead>
         <tbody>
           {#each groups as g (`${g.repository}\u0000${g.key}`)}
-            {@const why = blocked(g)}
+            {const why = $derived(blocked(g))}
             <tr>
               <td class={['name-fill', { mono: kind !== 'categories' }]} title={why ?? name(g)}>
                 {#if why}<span class="muted">{name(g)}</span>{:else}<a href={href({ name: 'findings', slug, filter: narrowed(g) })}>{name(g)}</a>{/if}

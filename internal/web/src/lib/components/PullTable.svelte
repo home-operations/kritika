@@ -69,11 +69,11 @@
     </thead>
     <tbody class="pull-rows">
       {#each items as p, i (`${accountOf(p)}:${pullKey(p)}`)}
-        {@const life = lifecycle(p)}
-        {@const key = `${accountOf(p)}:${pullKey(p)}`}
-        {@const previewId = `${tableId}-${i}`}
+        {const life = $derived(lifecycle(p))}
+        {const key = $derived(`${accountOf(p)}:${pullKey(p)}`)}
+        {const previewId = $derived(`${tableId}-${i}`)}
         <!-- The title is the row's link. The rest of the row toggles its preview. -->
-        <tr class="pull-row row-toggles" class:selected={i === selected} class:row-expanded={expanded[key]} data-index={i} onclick={(e) => onRowClick(e, key)}>
+        <tr class={['pull-row row-toggles', { selected: i === selected, 'row-expanded': expanded[key] }]} data-index={i} onclick={(e) => onRowClick(e, key)}>
           {#if onpick}
             <td class="pick">
               {#if p.state === 'open'}

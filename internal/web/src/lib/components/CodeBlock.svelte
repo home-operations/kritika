@@ -35,7 +35,7 @@
   const highlighted = $derived(language ? tokens.value : undefined);
 </script>
 
-<div class="code-block border border-solid border-line rounded-md bg-surface min-w-0 flex flex-col" class:plain>
+<div class={['code-block border border-solid border-line rounded-md bg-surface min-w-0 flex flex-col', { plain }]}>
   {#if label || copy}
     <div class="code-head flex items-center gap-2 py-1 pr-1.5 pl-3 border-b border-solid border-b-line">
       {#if label}<span class="code-label mono text-ui-xs text-muted">{label}</span>{/if}
@@ -46,7 +46,7 @@
   {#if highlighted}
     <pre class="mono" data-lang={language}>{#each clipped ? highlighted.slice(0, maxLines) : highlighted as line, i (i)}{#if i}{'\n'}{/if}<Tokens {line} />{/each}</pre>
   {:else}
-    <pre class:mono={!plain}>{shown}</pre>
+    <pre class={{ mono: !plain }}>{shown}</pre>
   {/if}
   {#if lines.length > maxLines}
     <button class="btn btn-small code-more self-start mt-0 mx-2.5 mb-2" aria-expanded={expanded} onclick={() => (expanded = !expanded)}>

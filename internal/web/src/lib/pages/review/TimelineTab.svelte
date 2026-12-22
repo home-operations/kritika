@@ -67,7 +67,7 @@
 </script>
 
 {#if d.runnerRun}
-  {@const r = d.runnerRun}
+  {const r = $derived(d.runnerRun)}
   <section class="panel" aria-labelledby="tl-runner">
     <header class="panel-head">
       <h2 id="tl-runner">Runner</h2>
@@ -105,7 +105,7 @@
 {/if}
 
 {#if d.agentRun}
-  {@const a = d.agentRun}
+  {const a = $derived(d.agentRun)}
   <section class="panel" aria-labelledby="tl-agent">
     <header class="panel-head">
       <h2 id="tl-agent">Agent steps</h2>
@@ -122,7 +122,7 @@
           </thead>
           <tbody>
             {#each a.parts as p, i (i)}
-              {@const files = `${p.paths.length} ${p.paths.length === 1 ? 'file' : 'files'} in`}
+              {const files = $derived(`${p.paths.length} ${p.paths.length === 1 ? 'file' : 'files'} in`)}
               <tr>
                 <td class="num">{p.agent ? `${p.agent} · part ${i + 1}` : i + 1}</td>
                 <td class="name-fill" title="{files} {dirs(p.paths)}">{files} <span class="mono">{dirs(p.paths)}</span>{#if p.full}<span class="small muted text-ui-sm"> · whole change</span>{/if}</td>
@@ -150,14 +150,14 @@
       {#if a.skillsOffered.length}
         <dt>Skills</dt>
         <dd>
-          {#each a.skillsOffered as s, i (s)}{i ? ', ' : ''}<span class="mono" class:muted={!a.skillsOpened.includes(s)}>{s}</span>{/each}
+          {#each a.skillsOffered as s, i (s)}{i ? ', ' : ''}<span class={['mono', { muted: !a.skillsOpened.includes(s) }]}>{s}</span>{/each}
           <span class="small muted text-ui-sm">({a.skillsOpened.length ? `read ${a.skillsOpened.join(', ')}` : 'none read'})</span>
         </dd>
       {/if}
       {#if a.commandsOffered.length}
         <dt>Commands</dt>
         <dd>
-          {#each a.commandsOffered as c, i (c)}{i ? ', ' : ''}<span class="mono" class:muted={!a.commandsRun.includes(c)}>{c}</span>{/each}
+          {#each a.commandsOffered as c, i (c)}{i ? ', ' : ''}<span class={['mono', { muted: !a.commandsRun.includes(c) }]}>{c}</span>{/each}
           <span class="small muted text-ui-sm">({a.commandsRun.length ? `ran ${a.commandsRun.join(', ')}` : 'none run'})</span>
         </dd>
       {/if}

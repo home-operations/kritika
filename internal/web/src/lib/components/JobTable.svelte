@@ -82,9 +82,9 @@
     </thead>
     <tbody>
       {#each visible as j, i (`${account(j)}:${j.id}`)}
-        {@const key = `${account(j)}:${j.id}`}
-        {@const previewId = `${tableId}-${i}`}
-        <tr class="row-toggles" class:row-expanded={expanded[key]} onclick={(e) => { if (rowToggles(e)) expanded[key] = !expanded[key]; }}>
+        {const key = $derived(`${account(j)}:${j.id}`)}
+        {const previewId = $derived(`${tableId}-${i}`)}
+        <tr class={['row-toggles', { 'row-expanded': expanded[key] }]} onclick={(e) => { if (rowToggles(e)) expanded[key] = !expanded[key]; }}>
           {#if several}<td data-label="Account" class="mono small text-ui-sm"><a href={href({ name: 'queue', slug: account(j) })}>{account(j)}</a></td>{/if}
           <td data-label="Job / target"><strong>#{j.id} · {j.kind}</strong>
             {#if j.kind === 'thread' && j.args.resolved !== undefined}<span class="queue-detail block text-muted text-[length:12px] mt-1.5">{j.args.resolved ? 'Resolve thread' : 'Restore thread'}</span>{/if}
@@ -104,10 +104,10 @@
             {:else}Created <Time iso={j.createdAt} />{/if}
           </td>
           {#if isAdmin()}
-            {@const action = actionFor(j)}
+            {const action = $derived(actionFor(j))}
             <td data-label="Actions">
               <div class="queue-actions flex items-center flex-wrap gap-2.5 mt-0 mx-0 mb-2">
-                {#if action}<button class="btn" class:btn-danger={action.danger} onclick={() => { selected = action; actionOpen = true; }}>{action.label}</button>{/if}
+                {#if action}<button class={['btn', { 'btn-danger': action.danger }]} onclick={() => { selected = action; actionOpen = true; }}>{action.label}</button>{/if}
               </div>
             </td>
           {/if}

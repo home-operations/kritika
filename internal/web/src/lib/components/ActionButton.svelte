@@ -6,5 +6,5 @@
   let open = $state(false);
 </script>
 
-<button class="btn" class:btn-danger={props.danger} onclick={() => (open = true)}>{props.label}</button>
+<button class={['btn', { 'btn-danger': props.danger }]} onclick={() => (open = true)}>{props.label}</button>
 <ActionDialog {...props} bind:open />

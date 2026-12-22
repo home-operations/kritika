@@ -152,11 +152,11 @@
         <button class="btn" disabled={!findings.length || selectedIndex === findings.length - 1} onclick={() => step(1)}>Next finding →</button>
       </div>
     </div>
-    <div class="review-workspace grid grid-cols-[minmax(220px,_27%)_minmax(0,_1fr)] gap-5 items-start" class:code-focused={!navigatorShown}>
+    <div class={['review-workspace grid grid-cols-[minmax(220px,_27%)_minmax(0,_1fr)] gap-5 items-start', { 'code-focused': !navigatorShown }]}>
       <nav id="review-navigator" class="finding-nav sticky top-4 max-h-[75vh] overflow-y-auto bg-panel border border-solid border-line rounded-lg" aria-label="Findings and files" hidden={!navigatorShown}>
         <h2>Findings <span class="tab-count text-ui-xs bg-panel border border-solid border-line rounded-sm py-0 px-1.5 font-semibold">{findings.length}</span></h2>
         {#each findings as f (f.id)}
-          <button class="finding-jump flex flex-col items-start gap-2 w-full p-4 border-0 border-b border-solid border-b-line bg-transparent text-ink text-left cursor-pointer wrap-anywhere" class:active={selected === f.id} aria-pressed={selected === f.id} onclick={() => void showFinding(f.id)}>
+          <button class={['finding-jump flex flex-col items-start gap-2 w-full p-4 border-0 border-b border-solid border-b-line bg-transparent text-ink text-left cursor-pointer wrap-anywhere', { active: selected === f.id }]} aria-pressed={selected === f.id} onclick={() => void showFinding(f.id)}>
             <span class="sev sev-{f.severity}">{f.severity}</span>
             <strong>{f.title}</strong>
             <span class="mono small muted text-ui-sm">{f.path}:{f.line}</span>

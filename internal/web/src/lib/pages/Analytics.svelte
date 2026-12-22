@@ -146,10 +146,10 @@
     </div>
     <StateView {res} retry={() => res.load()}>
       {#snippet children(d)}
-        {@const c = d.current}
-        {@const p = d.previous}
-        <div class="analytics flex flex-col gap-3.5 [transition:opacity_0.15s]" class:stale={res.loading}>
-          <section class="stats" class:stats-3={slug} class:stats-4={!slug} aria-label="Totals">
+        {const c = $derived(d.current)}
+        {const p = $derived(d.previous)}
+        <div class={['analytics flex flex-col gap-3.5 [transition:opacity_0.15s]', { stale: res.loading }]}>
+          <section class={['stats', { 'stats-3': slug, 'stats-4': !slug }]} aria-label="Totals">
             <StatTile
               label="Reviews"
               value={wholeNumber(c.reviews)}
@@ -253,7 +253,7 @@
                   </thead>
                   <tbody>
                     {#each d.repositories as r (r.repository)}
-                      {@const n = found(r.findings)}
+                      {const n = $derived(found(r.findings))}
                       <tr>
                         <td class="mono"><a href={href(repoRoute(r.account ?? slug!, r.repository))}>{r.repository}</a></td>
                         {#if !slug}<td class="mono"><a href={href({ name: 'account', slug: r.account! })}>{r.account}</a></td>{/if}
@@ -283,8 +283,8 @@
             {#if d.refusals.length === 0}
               <p class="state-msg flex items-center gap-2 m-0 py-3 px-4 text-muted">No refused requests in this period.</p>
             {:else}
-              {@const hosts = refusedHosts(d.refusals)}
-              {@const most = hosts[0]?.count ?? 0}
+              {const hosts = $derived(refusedHosts(d.refusals))}
+              {const most = $derived(hosts[0]?.count ?? 0)}
               <div class="table-wrap overflow-x-auto max-w-full">
                 <table class="data refused-hosts">
                   <thead>
@@ -336,7 +336,7 @@
                         </thead>
                         <tbody>
                           {#each deps as d (`${d.repository} ${d.path} ${d.dependency}`)}
-                            <tr class:drifted={d.levels > 1}>
+                            <tr class={{ drifted: d.levels > 1 }}>
                               <td class="mono"><a href={href(repoRoute(slug, d.repository))}>{d.repository}</a></td>
                               <td class="mono name-fill" title={`${d.path} ${d.dependency}`}>{d.dependency}<span class="block small muted text-ui-sm">{d.path}</span></td>
                               <td class="num">{wholeNumber(d.bumps)}</td>

@@ -210,12 +210,12 @@
     </div>
     <StateView {res} retry={() => res.load()} isEmpty={(s) => s.rows.length === 0 && s.previous.length === 0} empty="No model usage in this range.">
       {#snippet children(s)}
-        {@const t = sum(s.rows)}
-        {@const before = sum(s.previous)}
-        {@const previous = new Map(s.previous.map((r) => [r.key, r]))}
+        {const t = $derived(sum(s.rows))}
+        {const before = $derived(sum(s.previous))}
+        {const previous = $derived(new Map(s.previous.map((r) => [r.key, r])))}
         {#if t.unpricedCalls}<p class="small muted text-ui-sm">API spend is incomplete: {wholeNumber(t.unpricedCalls)} unpriced calls. Charts show priced spend only.</p>{/if}
         {#if chatgptEnabled && billing === 'chatgpt'}<p class="small muted text-ui-sm" role="note">ChatGPT plan usage is included in the subscription. Allowance consumption is reported separately by OpenAI.</p>{/if}
-        <section class="stats" class:stats-4={!!month} aria-label="Totals">
+        <section class={['stats', { 'stats-4': !!month }]} aria-label="Totals">
           <StatTile label="API spend in selection" value={costTotal(t.costUsd, t.unpricedCalls)} now={t.costUsd} before={t.unpricedCalls || before.unpricedCalls ? undefined : before.costUsd} sub={`${tokens(total(t))} tokens over ${wholeNumber(t.calls)} ${t.calls === 1 ? 'call' : 'calls'}`} define={`Priced API spend of the last ${periodLabel}; ${wholeNumber(total(t))} tokens`} />
           {@render limits()}
         </section>
@@ -248,9 +248,9 @@
               <tbody>
                 <!-- Time groups read newest first. -->
                 {#each tableRows(s) as r (r.key)}
-                  {@const prior = previous.get(r.key)}
+                  {const prior = $derived(previous.get(r.key))}
                   <tr>
-                    <td class:mono={s.group === 'model' || s.group === 'repo' || s.group === 'account'} class="small text-ui-sm">
+                    <td class={['small text-ui-sm', { mono: s.group === 'model' || s.group === 'repo' || s.group === 'account' }]}>
                       {#if s.group === 'repo' || s.group === 'model'}
                         <button class="drill-link border-0 bg-transparent text-accent text-left cursor-pointer py-1.5 px-0 wrap-anywhere" onclick={() => drill(r.key, s.group)}>{keyLabel(r.key, s.group)} →</button>
                       {:else if s.group === 'account'}

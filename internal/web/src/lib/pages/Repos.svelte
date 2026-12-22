@@ -243,7 +243,7 @@
       </p>
     {/if}
     <StateView {res} retry={() => paged.load()} isEmpty={(d) => d.items.length === 0 && !query} {empty}>
-      {@const rows = visible()}
+      {const rows = $derived(visible())}
       {#if rows.length === 0}
         <div class="state-msg flex items-center gap-2 m-0 py-3 px-4 text-muted">
           <span>{res.loading ? `Searching for “${search}”…` : `Nothing matches “${search}”.`}</span>
@@ -275,9 +275,9 @@
             </thead>
             <tbody>
               {#each rows as repo, i (repo.id)}
-                {@const key = `${slug}:${repo.id}`}
-                {@const previewId = `${tableId}-${i}`}
-                <tr class="row-toggles" class:row-expanded={expanded[key]} onclick={(e) => { if (rowToggles(e)) expanded[key] = !expanded[key]; }}>
+                {const key = $derived(`${slug}:${repo.id}`)}
+                {const previewId = $derived(`${tableId}-${i}`)}
+                <tr class={['row-toggles', { 'row-expanded': expanded[key] }]} onclick={(e) => { if (rowToggles(e)) expanded[key] = !expanded[key]; }}>
                   {#if manage}
                     <td>
                       {#if !fixed(repo)}
@@ -309,7 +309,7 @@
                   </td>
                   <td>
                     {#if repo.index.lastRunStatus}
-                      {@const st = repo.index.lastRunStatus}
+                      {const st = $derived(repo.index.lastRunStatus)}
                       <span class="status tone-{indexTone[st]}">
                         <span class="status-tile inline-flex items-center justify-center w-4.5 h-4.5 rounded-sm text-[var(--tone,_var(--muted))] [background:color-mix(in_srgb,_var(--tone,_var(--muted))_14%,_transparent)]"><Icon path={indexIcon[st]} size={12} /></span>
                         <span class="status-word">{st}</span>

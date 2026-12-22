@@ -57,7 +57,7 @@
         <thead><tr><th scope="col">Severity</th><th scope="col">Finding</th><th scope="col">Status</th><th scope="col" class="relative"><span class="sr-only">Details</span></th></tr></thead>
         <tbody>
           {#each findings as f (f.id)}
-            <tr class="row-toggles" class:row-expanded={expanded[f.id]} data-finding={f.id} onclick={(e) => { if (rowToggles(e)) expanded[f.id] = !expanded[f.id]; }}>
+            <tr class={['row-toggles', { 'row-expanded': expanded[f.id] }]} data-finding={f.id} onclick={(e) => { if (rowToggles(e)) expanded[f.id] = !expanded[f.id]; }}>
               <td><span class="sev sev-{f.severity}">{f.severity}</span></td>
               <td class="finding-summary-cell">
                 <a class="finding-code-link font-semibold" aria-label={`${f.title}: Inspect ${f.path}:${f.line} in code`} onclick={(e) => { if (e.button === 0 && !e.ctrlKey && !e.metaKey && !e.shiftKey && !e.altKey) oninspect(); }} href={href(to('diff', f.id))}>{f.title}</a>
@@ -86,16 +86,16 @@
 
 <!-- The rules this review was given: if it cites one nowhere, it made sure that the rule was kept. -->
 {#if d.contextPack?.ruleIds.length}
-  {@const cited = (id: string) => d.findings.filter((f) => f.rules.includes(id)).length}
+  {const cited = $derived((id: string) => d.findings.filter((f) => f.rules.includes(id)).length)}
   <section aria-label="Rules checked">
     <Collapsible title="Rules checked">
       {#snippet meta()}<span class="text-ui-sm text-muted">{d.contextPack!.ruleIds.length}</span>{/snippet}
     <ul class="rule-checks list-none m-0 p-0 flex flex-wrap gap-y-2 gap-x-4.5">
       {#each d.contextPack.ruleIds as id (id)}
-        {@const n = cited(id)}
+        {const n = $derived(cited(id))}
         <li>
           <a class="badge mono inline-flex items-center gap-1 text-ui-xs leading-[1.5] border border-solid border-line py-0 px-[7px] text-muted whitespace-nowrap rounded-[3px] font-medium" href={href({ name: 'findings', slug, filter: { rule: id } })} title="Every finding that cites {id}">{id}</a>
-          <span class="small text-ui-sm" class:muted={!n}>{n ? `${n} ${n === 1 ? 'finding' : 'findings'}` : 'no finding'}</span>
+          <span class={['small text-ui-sm', { muted: !n }]}>{n ? `${n} ${n === 1 ? 'finding' : 'findings'}` : 'no finding'}</span>
         </li>
       {/each}
     </ul>

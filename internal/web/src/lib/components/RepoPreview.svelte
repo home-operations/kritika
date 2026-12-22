@@ -15,9 +15,9 @@
 
 <StateView {res} layout="inline" retry={() => res.load()}>
   {#snippet children(d)}
-    {@const settings = d.repoConfig?.settings ?? d.settings}
-    {@const run = d.indexRuns[0]}
-    {@const routes = settings.models.routes?.length ?? 0}
+    {const settings = $derived(d.repoConfig?.settings ?? d.settings)}
+    {const run = $derived(d.indexRuns[0])}
+    {const routes = $derived(settings.models.routes?.length ?? 0)}
     <div class="row-preview-grid">
       <div class="min-w-0">
         <h2 class="preview-heading">Review settings</h2>

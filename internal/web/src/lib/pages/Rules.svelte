@@ -100,7 +100,7 @@
       empty="No rules yet. Add rules in your configuration or .kritika.yaml."
     >
       {#snippet children(rules)}
-        {@const rows = shown(rules)}
+        {const rows = $derived(shown(rules))}
         {#if rows.length === 0}
           <p class="state-msg flex items-center gap-2 m-0 py-3 px-4 text-muted">No rule matches.</p>
         {:else}
@@ -117,7 +117,7 @@
               </thead>
               <tbody>
                 {#each rows as r (`${r.kind}\u0000${r.id}\u0000${r.path}\u0000${r.source}\u0000${r.description}\u0000${r.text}\u0000${r.paths.join()}\u0000${r.when.map((w) => `${w.name}\u0001${w.expr}`).join()}\u0000${r.repositories.join()}`)}
-                  {@const k = KINDS[r.kind]}
+                  {const k = $derived(KINDS[r.kind])}
                   <tr>
                     <td class="wrap">
                       <div class="rule-main flex items-start gap-2 min-w-60">
@@ -150,7 +150,7 @@
                         >
                       {/each}
                     </td>
-                    <td class="small text-ui-sm" class:mono={r.source === 'repository'}>{SOURCES[r.source] ?? r.source}</td>
+                    <td class={['small text-ui-sm', { mono: r.source === 'repository' }]}>{SOURCES[r.source] ?? r.source}</td>
                     <td class="wrap" title={r.repositories.join('\n')}>
                       <div class="rule-repos flex flex-wrap items-baseline gap-y-0.5 gap-x-2">
                         {#each r.repositories.slice(0, 2) as name (name)}

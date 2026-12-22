@@ -27,7 +27,7 @@
   }
 </script>
 
-<span class="wordmark inline-block whitespace-nowrap font-extrabold tracking-[-0.01em] text-[length:25px]" class:playing bind:this={element} aria-hidden="true">
+<span class={['wordmark inline-block whitespace-nowrap font-extrabold tracking-[-0.01em] text-[length:25px]', { playing }]} bind:this={element} aria-hidden="true">
   {#each letters as ch, i (i)}
     <span class="letter inline-block" style:--i={i} onanimationend={() => { if (i === letters.length - 1) playing = false; }}>{ch}</span>
   {/each}

@@ -26,7 +26,7 @@
     {:else if b.kind === 'list'}
       <svelte:element this={b.ordered ? 'ol' : 'ul'} start={b.ordered && b.start !== 1 ? b.start : undefined}>
         {#each b.items as item, j (j)}
-          <li class:md-task={item.checked !== undefined}>
+          <li class={{ 'md-task': item.checked !== undefined }}>
             {#if item.checked !== undefined}<input type="checkbox" checked={item.checked} disabled aria-label={item.checked ? 'done' : 'to do'} />{/if}
             {@render body(item.blocks)}
           </li>
