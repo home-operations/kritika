@@ -574,7 +574,8 @@ confidence model's provider, it goes to the provider with the call. On
 another provider, it gets the call once the confidence model's attempts
 are spent. Those attempts get at most the confidence model's share of the
 time that remains for the score. The call is recorded, charged and counted under the model that
-answered.
+answered. `confidence.fallback` also gets a second call when the confidence
+model answers without a usable result ([the score](/confidence/#the-score)).
 
 `confidence.fallback` is set wherever `confidence.model` is.
 This includes a repository's `.kritika.yaml`, under the same provider

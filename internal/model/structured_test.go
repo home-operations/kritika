@@ -26,6 +26,12 @@ func TestStructuredComplete(t *testing.T) {
 	req := CompletionRequest{
 		System: "sys", User: "review this", Model: "acme/large", Fallbacks: []string{"acme/small"}, Session: "run-1",
 		Schema: schema, SchemaName: "findings", MaxTokens: 4096, Effort: EffortLow,
+		Check: func(raw string) error {
+			if raw == `{"summary":1}` {
+				return errors.New("the summary is no string")
+			}
+			return nil
+		},
 	}
 	usage := Usage{Input: 100, CacheRead: 400, CacheWrite: 50, Output: 30}
 	tests := []struct {
@@ -34,6 +40,8 @@ func TestStructuredComplete(t *testing.T) {
 		err     error
 		want    CompletionResponse
 		wantErr string
+		// noAnswer is whether the error is ErrNoAnswer.
+		noAnswer bool
 	}{
 		{
 			name: "the tool call's input is the raw answer",
@@ -49,12 +57,36 @@ func TestStructuredComplete(t *testing.T) {
 		{
 			name:    "text only is an error",
 			resp:    StepResponse{Text: "I think it is fine.", Stop: StopEndTurn, Model: "acme/large"},
-			wantErr: "did not call findings",
+			wantErr: "acme/large did not call findings (stop end_turn)", noAnswer: true,
+		},
+		{
+			name:    "an answer cut off before the call says so",
+			resp:    StepResponse{Stop: StopMaxTokens, Model: "acme/large", Usage: usage, CostUSD: 0.01},
+			wantErr: "acme/large was cut off after 30 output tokens", noAnswer: true,
+		},
+		{
+			name: "an answer cut off within the call says so",
+			resp: StepResponse{
+				ToolCalls: []ToolCall{{ID: "c1", Name: "findings", Input: json.RawMessage(`{"summary":"o`)}}, Stop: StopMaxTokens, Model: "acme/large",
+			},
+			wantErr: "acme/large was cut off after 0 output tokens", noAnswer: true,
+		},
+		{
+			name: "a cut-off call that parses can lack a field, so it is no answer",
+			resp: StepResponse{
+				ToolCalls: []ToolCall{{ID: "c1", Name: "findings", Input: json.RawMessage(`{}`)}}, Stop: StopMaxTokens, Model: "acme/large",
+			},
+			wantErr: "acme/large was cut off after 0 output tokens", noAnswer: true,
 		},
 		{
 			name:    "a call to another tool is an error",
 			resp:    StepResponse{ToolCalls: []ToolCall{{ID: "c1", Name: "other", Input: json.RawMessage(`{}`)}}},
-			wantErr: "did not call findings",
+			wantErr: "did not call findings", noAnswer: true,
+		},
+		{
+			name:    "an answer that the check refuses is an error",
+			resp:    StepResponse{ToolCalls: []ToolCall{{ID: "c1", Name: "findings", Input: json.RawMessage(`{"summary":1}`)}}, Usage: usage},
+			wantErr: "the summary is no string", noAnswer: true,
 		},
 		{
 			name:    "stepper error is returned",
@@ -69,6 +101,15 @@ func TestStructuredComplete(t *testing.T) {
 			if tt.wantErr != "" {
 				if err == nil || !strings.Contains(err.Error(), tt.wantErr) {
 					t.Fatalf("err = %v, want it to mention %q", err, tt.wantErr)
+				}
+				if errors.Is(err, ErrNoAnswer) != tt.noAnswer {
+					t.Fatalf("err = %v, want it to be ErrNoAnswer: %v", err, tt.noAnswer)
+				}
+				// What the call cost is known, whatever became of its answer.
+				spent := CompletionResponse{Model: tt.resp.Model, InputTokens: tt.resp.Usage.Prompt(), CachedTokens: tt.resp.Usage.CacheRead,
+					OutputTokens: tt.resp.Usage.Output, CostUSD: tt.resp.CostUSD}
+				if got != spent {
+					t.Fatalf("resp = %+v, want what the call cost and no answer, %+v", got, spent)
 				}
 			} else if err != nil {
 				t.Fatalf("Complete: %v", err)

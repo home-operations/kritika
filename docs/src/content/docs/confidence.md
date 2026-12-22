@@ -64,10 +64,16 @@ prompt can take twice the agent's `agent.prompt` budget. It is capped at
 diff cut to fit names the files it does not show. kritika tells the scorer
 to rate those files by their paths and say so.
 
-If retries and `confidence.fallback` fail, the review remains unscored. The
-scorer gets two minutes. That time includes the wait for a model slot. Once
-the account's `tokensPerMonth` is spent, the scorer is not called and the
-review remains unscored.
+The scorer can also answer without a usable result. The answer can reach
+[`tuning.worker.confidenceMaxOutputTokens`](/configuration/#tuningworker)
+(8192), which cuts it off, or it can have the wrong form. kritika then asks
+once more. That second call goes to `confidence.fallback` if you set it, and
+to the confidence model otherwise. Both calls use tokens and add cost.
+
+If retries, `confidence.fallback` and the second call fail, the review
+remains unscored. The scorer gets two minutes for all its calls. That time
+includes the wait for a model slot. Once the account's `tokensPerMonth` is
+spent, the scorer is not called and the review remains unscored.
 
 ## The commit status
 

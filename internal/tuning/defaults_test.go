@@ -181,7 +181,7 @@ var golden = map[string]any{
 	"worker.chatGptHttpTimeout":        30 * time.Second,
 	"worker.awaitInterval":             15 * time.Second,
 	"worker.confidenceTimeout":         2 * time.Minute,
-	"worker.confidenceMaxOutputTokens": int64(4096),
+	"worker.confidenceMaxOutputTokens": int64(8192),
 	"worker.confidenceBudgetShare":     2,
 	"worker.confidenceBudgetCap":       96_000,
 	"worker.continueWindow":            25 * time.Minute,

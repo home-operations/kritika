@@ -413,8 +413,10 @@ const (
 )
 
 // ModelCall records one call: route is RoutePrimary or RouteFallback, and
-// outcome is ok or error. Tokens and cost are added only for ok. cachedTokens
-// is the part of inputTokens that the provider served from its prompt cache.
+// outcome is ok or error. An error with tokens or a cost is an answer that the
+// provider was paid for and that kritika could not use, so both are added as
+// an ok's are. cachedTokens is the part of inputTokens that the provider
+// served from its prompt cache.
 // unpriced says that nothing gave the call a cost, so costUSD is no measure
 // of it.
 func (m *Metrics) ModelCall(
@@ -424,7 +426,7 @@ func (m *Metrics) ModelCall(
 		return
 	}
 	m.modelCalls.WithLabelValues(account, model, role, route, outcome).Inc()
-	if outcome != "ok" {
+	if outcome != "ok" && inputTokens == 0 && outputTokens == 0 && costUSD == 0 {
 		return
 	}
 	if inputTokens > 0 {

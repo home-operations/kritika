@@ -291,7 +291,10 @@ type CompletionRequest struct {
 	// carries the raw JSON.
 	Schema     json.RawMessage
 	SchemaName string
-	MaxTokens  int64
+	// Check, when set, reads the raw answer. An answer that it refuses is
+	// ErrNoAnswer.
+	Check     func(raw string) error `json:"-"`
+	MaxTokens int64
 	// Effort is how hard the model reasons, as StepRequest.Effort.
 	Effort Effort
 }

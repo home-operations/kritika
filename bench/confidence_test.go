@@ -94,7 +94,7 @@ func TestConfidenceBench(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	runStageBench(t, "confidence", cases, 4096)
+	runStageBench(t, "confidence", cases, 8192)
 }
 
 func TestConfidenceEvaluation(t *testing.T) {
