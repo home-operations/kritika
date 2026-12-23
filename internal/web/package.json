@@ -30,7 +30,7 @@
     "bits-ui": "^2.24.3",
     "layerchart": "^2.17.0",
     "marked": "^18.4.2",
-    "oxlint": "^1.98.0",
+    "oxlint": "^1.99.0",
     "shiki": "^4.7.0",
     "svelte": "^5.63.0",
     "svelte-check": "^4.8.2",
