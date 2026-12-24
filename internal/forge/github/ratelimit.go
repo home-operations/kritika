@@ -8,7 +8,7 @@ import (
 	"strconv"
 	"time"
 
-	gh "github.com/google/go-github/v93/github"
+	gh "github.com/google/go-github/v94/github"
 
 	"github.com/home-operations/kritika/internal/retryafter"
 	"github.com/home-operations/kritika/internal/tuning"
