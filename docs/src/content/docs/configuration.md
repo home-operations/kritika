@@ -199,6 +199,10 @@ auth:
 - `sessionTTL` is how long a dashboard session lasts, between 5 minutes and
   30 days. It defaults to 12 hours.
 
+With a single provider and no local admin password, the sign-in page goes
+straight to that provider. It shows the button instead after you sign out,
+or when the last attempt did not sign you in.
+
 A provider must allow the callback URL
 `<KRITIKA_WEB_URL>/auth/callback/<type>`, where `<type>` is `oidc`,
 `github`, `forgejo`, `gitea` or `gitlab`. The dashboard refuses to start

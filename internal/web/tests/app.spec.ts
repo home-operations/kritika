@@ -17,7 +17,7 @@ test.describe('signed-out shell', () => {
     await expect(page).toHaveURL(/#\/signin$/);
     await expect(page.locator('.signin-card h1')).toHaveText('kritika');
 
-    const link = page.locator('.signin-provider');
+    const link = page.getByRole('link', { name: 'GitHub', exact: true });
     await expect(link).toHaveAttribute('href', /return_to=%23%2F$/);
   });
 
@@ -34,7 +34,7 @@ test.describe('signed-out shell', () => {
     await expect(page).toHaveURL(/#\/signin$/);
     await expect(page.locator('.signin-card h1')).toHaveText('kritika');
 
-    const link = page.locator('.signin-provider');
+    const link = page.getByRole('link', { name: 'GitHub', exact: true });
     await expect(link).toHaveAttribute('href', /return_to=%23%2Fa%2Fgithub%2Facme%2Frepos/);
   });
 
@@ -52,7 +52,7 @@ test.describe('signed-out shell', () => {
     await page.goto('/#/signin/');
     await expect(page.locator('.signin-card h1')).toHaveText('kritika');
 
-    const link = page.locator('.signin-provider');
+    const link = page.getByRole('link', { name: 'GitHub', exact: true });
     await expect(link).toHaveAttribute('href', /return_to=%23%2F$/);
   });
 });
@@ -64,7 +64,7 @@ test.describe('sign-in page', () => {
   test('lists providers with a login link carrying the return path', async ({ page, mockProviders }) => {
     await mockProviders();
     await page.goto('/#/signin');
-    const link = page.locator('.signin-provider');
+    const link = page.getByRole('link', { name: 'GitHub', exact: true });
     await expect(link).toContainText('GitHub');
     await expect(link).toHaveAttribute('href', /\/auth\/login\/github\?return_to=/);
   });
@@ -337,7 +337,7 @@ test('a stream the server refuses for a dead session sends the tab to sign-in', 
   });
   await page.goto('/#/a/github/acme/repos');
   await expect(page).toHaveURL(/#\/signin$/, { timeout: 10_000 });
-  await expect(page.locator('.signin-provider')).toHaveAttribute('href', /return_to=%23%2Fa%2Fgithub%2Facme%2Frepos/);
+  await expect(page.getByRole('link', { name: 'GitHub', exact: true })).toHaveAttribute('href', /return_to=%23%2Fa%2Fgithub%2Facme%2Frepos/);
   const after = streams;
   await page.waitForTimeout(2_500);
   expect(streams).toBe(after);
