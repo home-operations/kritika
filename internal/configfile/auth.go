@@ -21,6 +21,9 @@ type Auth struct {
 	// SessionTTL is how long a dashboard session lasts. Zero means
 	// tuning's ConfigFile.DefaultSessionTTL.
 	SessionTTL time.Duration `yaml:"sessionTTL,omitempty"`
+	// AutoSignIn has the sign-in page go straight to the provider when it
+	// is the only way to sign in. Unset is DefaultAutoSignIn.
+	AutoSignIn *bool `yaml:"autoSignIn,omitempty"`
 	// Admin is the local admin, signed in with a password. It exists only
 	// while a password is set.
 	Admin LocalAdmin `yaml:"admin,omitempty"`
@@ -147,6 +150,18 @@ func (s *SignIn) MembersByDefault() bool { return s.DefaultRole == DefaultRoleMe
 // SessionTTLOrDefault returns the session lifetime or its default.
 func (a *Auth) SessionTTLOrDefault() time.Duration {
 	return cmp.Or(a.SessionTTL, tuning.Get().ConfigFile.DefaultSessionTTL)
+}
+
+// DefaultAutoSignIn is whether the sign-in page goes straight to an only
+// provider unless the file says.
+const DefaultAutoSignIn = true
+
+// AutoSignInOrDefault returns AutoSignIn, DefaultAutoSignIn when unset.
+func (a *Auth) AutoSignInOrDefault() bool {
+	if a.AutoSignIn == nil {
+		return DefaultAutoSignIn
+	}
+	return *a.AutoSignIn
 }
 
 // SignIns lists the configured providers, OIDC first.

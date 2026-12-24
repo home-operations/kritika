@@ -136,6 +136,7 @@ existing Kubernetes Secrets.
 | Key                       | Purpose                                                  |
 | ------------------------- | -------------------------------------------------------- |
 | `sessionTTL`              | Dashboard session lifetime.                              |
+| `autoSignIn`              | Go straight to an only provider. On by default.          |
 | `admin.user`              | Local administrator username.                            |
 | `admin.password`          | Environment reference for the administrator password.    |
 | `oidc.name`               | Sign-in button label.                                    |
@@ -198,6 +199,10 @@ auth:
   its `host`, as [Git forges](/forges/#sign-in-with-gitlab) describes.
 - `sessionTTL` is how long a dashboard session lasts, between 5 minutes and
   30 days. It defaults to 12 hours.
+- `autoSignIn` has the sign-in page go straight to the provider when there is
+  only one and no local admin password. The page still shows the button after
+  you sign out, or when the last attempt did not sign you in. It defaults to
+  `true`. Set it to `false` to always show the button.
 
 A provider must allow the callback URL
 `<KRITIKA_WEB_URL>/auth/callback/<type>`, where `<type>` is `oidc`,

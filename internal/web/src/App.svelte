@@ -46,6 +46,7 @@
   import SetupBanner from './lib/pages/admin/SetupBanner.svelte';
   import { describe } from './lib/manage';
   import { toast } from './lib/toast.svelte';
+  import { hold, release, restoreRoute } from './lib/autosignin';
   import { session, loadMeta, applySettings, saveSettings } from './lib/session.svelte';
   import type { Me } from './lib/types';
 
@@ -54,6 +55,7 @@
   onMount(() => {
     initTheme();
     initRouter();
+    restoreRoute();
     initKeyboard();
     initClock();
     void loadMeta();
@@ -80,7 +82,7 @@
 
   $effect(() => {
     if (!me) return;
-    untrack(() => { applySettings(me.settings); initEvents(); });
+    untrack(() => { release('provider', 'proxy'); applySettings(me.settings); initEvents(); });
     return closeEvents;
   });
 
@@ -102,6 +104,8 @@
       return;
     }
     closeEvents();
+    // The provider still knows them, so signing in unasked would undo this.
+    hold('provider');
     session.me = undefined;
     queryClient.clear();
     navigate({ name: 'signin' });
@@ -294,7 +298,7 @@
     {:else}<p role="status">Loading your workspace…</p>{/if}
   </main>
 {:else if !me}
-  <SignIn />
+  <SignIn auto={!sessionError} />
 {:else}
   <div class="app flex h-dvh flex-row">
     <header class="topbar flex flex-col bg-canvas border-b-line flex-none w-57 pt-5 px-3 pb-3 border-b-0 border-r border-solid border-r-line overflow-y-auto">

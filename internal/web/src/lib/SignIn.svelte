@@ -5,13 +5,20 @@
   import { basePath } from './base';
   import { getJSON, sendJSON, signinState, ApiError } from './api.svelte';
   import { session } from './session.svelte';
+  import { hold, release, reloadTo } from './autosignin';
+  import { describe } from './manage';
   import Icon from './Icon.svelte';
   import { mdiLogin, githubIcon, gitlabIcon } from './icons';
   import type { Me, SignInProvider } from './types';
 
+  // auto lets the page leave for a provider unasked. It is off while
+  // the session check failed for a reason that signing in does not fix.
+  let { auto = true }: { auto?: boolean } = $props();
+
   let providers = $state<SignInProvider[]>([]);
   let error = $state<string | undefined>(undefined);
   let loading = $state(true);
+  let leavingFor = $state<string | undefined>(undefined);
 
   const local = $derived(providers.find((p) => p.type === 'local'));
   const redirects = $derived(providers.filter((p) => p.type !== 'local'));
@@ -21,18 +28,61 @@
   let signingIn = $state(false);
   let localError = $state<string | undefined>(undefined);
 
+  let mounted = true;
   onMount(() => {
     void load();
+    return () => { mounted = false; };
   });
 
+  // shown resolves once the tab is visible. The server and a proxy in front
+  // of it each forget a login that nobody completes within minutes, so one
+  // that a background tab starts is often dead by the time its user is back.
+  function shown(): Promise<void> {
+    return new Promise((resolve) => {
+      const check = (): void => {
+        if (document.hidden) return;
+        document.removeEventListener('visibilitychange', check);
+        resolve();
+      };
+      document.addEventListener('visibilitychange', check);
+      check();
+    });
+  }
+
+  // The tab can be hidden again during the request, so each way of leaving
+  // the page waits once more, and takes its one turn only then.
   async function load(): Promise<void> {
+    await shown();
     try {
       providers = await getJSON<SignInProvider[]>('/auth/providers');
     } catch (err) {
-      error = err instanceof ApiError ? err.message : 'failed to load sign-in providers';
-    } finally {
+      // kritika lists its providers to anyone, so a 401 is from a proxy in
+      // front of it whose own login ended. Only a page load renews that.
+      if (err instanceof ApiError && err.status === 401) {
+        await shown();
+        if (!mounted) return;
+        if (hold('proxy')) {
+          reloadTo(signinState.returnTo);
+          return;
+        }
+      }
+      error = describe(err);
       loading = false;
+      return;
     }
+    release('proxy');
+    const to = providers.find((p) => p.auto);
+    if (auto && to) {
+      await shown();
+      if (!mounted) return;
+      if (hold('provider')) {
+        leavingFor = to.displayName;
+        // Not a history entry, so that "back" does not land here and leave again.
+        location.replace(loginHref(to));
+        return;
+      }
+    }
+    loading = false;
   }
 
   function iconFor(type: SignInProvider['type']): string {
@@ -63,7 +113,7 @@
       password = '';
       if (err instanceof ApiError && err.code === 'invalid_credentials') localError = 'Wrong username or password.';
       else if (err instanceof ApiError && err.code === 'too_many_attempts') localError = 'Too many failed attempts. Try again later.';
-      else localError = err instanceof ApiError ? err.message : 'Sign-in failed.';
+      else localError = describe(err);
     } finally {
       signingIn = false;
     }
@@ -81,9 +131,10 @@
     <p class="signin-sub mt-0 mx-0 mb-3 text-muted text-ui-md">Sign in to continue</p>
 
     {#if loading}
-      <p class="signin-empty m-0 text-muted text-ui-md">Loading sign-in options…</p>
-    {:else if error}
-      <p class="signin-error m-0 text-ui-md text-danger">{error}</p>
+      <p class="signin-empty m-0 text-muted text-ui-md" role="status">{leavingFor ? `Signing in with ${leavingFor}…` : 'Loading sign-in options…'}</p>
+    {:else if error !== undefined}
+      <p class="signin-error mt-0 mx-0 mb-2 text-ui-md text-danger" role="alert">{error}</p>
+      <button class="btn" onclick={() => reloadTo(signinState.returnTo)}>Reload</button>
     {:else if providers.length === 0}
       <p class="signin-empty m-0 text-muted text-ui-md">No sign-in providers configured.</p>
     {:else}

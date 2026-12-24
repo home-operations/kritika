@@ -40,6 +40,8 @@ export interface SignInProvider {
   name: string;
   type: SignInProviderType;
   displayName: string;
+  // The sign-in page leaves for this provider by itself.
+  auto?: boolean;
 }
 
 // A keyset-paginated list: pass nextCursor back as ?cursor= for the next
