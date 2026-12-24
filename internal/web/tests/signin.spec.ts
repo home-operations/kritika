@@ -2,7 +2,7 @@ import type { Page } from '@playwright/test';
 import { test, expect, DEFAULT_ME } from './fixtures';
 import type { SignInProvider } from '../src/lib/types';
 
-const SSO: SignInProvider[] = [{ name: 'oidc', type: 'oidc', displayName: 'Authentik' }];
+const SSO: SignInProvider[] = [{ name: 'oidc', type: 'oidc', displayName: 'Authentik', auto: true }];
 const REPOS = '#/a/github/acme/repos';
 
 // A backend of a kritika with one provider. login counts the trips to the
@@ -76,19 +76,14 @@ test.describe('automatic sign-in', () => {
     expect(state.logins).toEqual([]);
   });
 
-  for (const [name, providers] of [
-    ['two providers', [...SSO, { name: 'github', type: 'github', displayName: 'GitHub' }]],
-    ['a password form beside the provider', [{ name: 'local', type: 'local', displayName: 'Admin' }, ...SSO]],
-  ] as [string, SignInProvider[]][]) {
-    test(`${name} leave the choice to the user`, async ({ page, mockProviders }) => {
-      await mockProviders(providers);
-      const state = await backend(page);
-      await page.goto('/');
-      await expect(page.getByRole('link', { name: 'Authentik' })).toBeVisible();
-      await page.waitForTimeout(300);
-      expect(state.logins).toEqual([]);
-    });
-  }
+  test('an only provider the server does not mark waits for a click', async ({ page, mockProviders }) => {
+    await mockProviders([{ ...SSO[0]!, auto: undefined }]);
+    const state = await backend(page);
+    await page.goto('/');
+    await expect(page.getByRole('link', { name: 'Authentik' })).toBeVisible();
+    await page.waitForTimeout(300);
+    expect(state.logins).toEqual([]);
+  });
 
   // The server forgets a sign-in nobody completes within minutes, so one that
   // a background tab starts has often expired by the time its user is back.

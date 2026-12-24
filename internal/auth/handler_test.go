@@ -115,6 +115,38 @@ func TestProvidersEndpoint(t *testing.T) {
 	}
 }
 
+// The sign-in page can leave by itself only when there is nothing to choose.
+func TestProvidersAuto(t *testing.T) {
+	const (
+		oidc = "  oidc:\n    issuer: https://id.example.com\n    clientId: c\n    clientSecret: { env: TEST_AUTH_SECRET }\n" +
+			"    roleMappingExpr: '\"admin\"'\n"
+		github = "  github:\n    clientId: c\n    clientSecret: { env: TEST_AUTH_SECRET }\n"
+	)
+	for _, tt := range []struct {
+		name, auth, want string
+	}{
+		{"only provider", oidc, "oidc"},
+		{"set on", "  autoSignIn: true\n" + oidc, "oidc"},
+		{"set off", "  autoSignIn: false\n" + oidc, ""},
+		{"two providers", oidc + github, ""},
+		{"password beside a provider", adminPassword + oidc, ""},
+		{"password alone", adminPassword, ""},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			h := testHandler(t, "https://kritika.example.com", testFile(t, "auth:\n"+tt.auth))
+			var got string
+			for _, p := range h.Providers() {
+				if p.Auto {
+					got += p.Name
+				}
+			}
+			if got != tt.want {
+				t.Fatalf("auto = %q, want %q", got, tt.want)
+			}
+		})
+	}
+}
+
 func TestLoginUnknownProvider(t *testing.T) {
 	h := testHandler(t, "https://kritika.example.com", nil)
 	mux := http.NewServeMux()

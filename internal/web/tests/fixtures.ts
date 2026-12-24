@@ -16,11 +16,7 @@ export const DEFAULT_ME: Me = {
   settings: { timeZone: '', clock: '', theme: '' },
 };
 
-// Two providers, since the sign-in page leaves for an only one by itself.
-export const DEFAULT_PROVIDERS: SignInProvider[] = [
-  { name: 'oidc', type: 'oidc', displayName: 'SSO' },
-  { name: 'github', type: 'github', displayName: 'GitHub' },
-];
+export const DEFAULT_PROVIDERS: SignInProvider[] = [{ name: 'github', type: 'github', displayName: 'GitHub' }];
 
 interface Fixtures {
   signIn: (me?: Me) => Promise<void>;

@@ -1,8 +1,8 @@
-// What the sign-in page does without being asked: leave for the only
-// provider, and reload past a proxy that wants its own login first. Each
-// happens once per tab until a session starts, so neither can loop. All of
-// it is in sessionStorage, since both load a new page. Without storage,
-// nothing happens unasked.
+// What the sign-in page does without being asked: leave for the provider
+// that the server marks auto, and reload past a proxy that wants its own
+// login first. Each happens once per tab until a session starts, so neither
+// can loop. All of it is in sessionStorage, since both load a new page.
+// Without storage, nothing happens unasked.
 import { parse, replace } from './router.svelte';
 
 export type Unasked = 'provider' | 'proxy';

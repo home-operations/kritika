@@ -11,7 +11,7 @@
   import { mdiLogin, githubIcon, gitlabIcon } from './icons';
   import type { Me, SignInProvider } from './types';
 
-  // auto lets the page leave for the only provider unasked. It is off while
+  // auto lets the page leave for a provider unasked. It is off while
   // the session check failed for a reason that signing in does not fix.
   let { auto = true }: { auto?: boolean } = $props();
 
@@ -57,11 +57,11 @@
       return;
     }
     release('proxy');
-    const [only] = providers;
-    if (auto && only && providers.length === 1 && only.type !== 'local' && hold('provider')) {
-      leavingFor = only.displayName;
+    const to = providers.find((p) => p.auto);
+    if (auto && to && hold('provider')) {
+      leavingFor = to.displayName;
       // Not a history entry, so that "back" does not land here and leave again.
-      location.replace(loginHref(only));
+      location.replace(loginHref(to));
       return;
     }
     loading = false;

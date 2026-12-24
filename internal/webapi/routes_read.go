@@ -9,6 +9,7 @@ import (
 	"net/url"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -517,6 +518,7 @@ func instanceSettings(f *configfile.File, env []config.EnvVar) []InstanceSetting
 		return configfile.SourceDefault
 	}
 	add("auth", "sessionTTL", a.SessionTTLOrDefault().String(), authFrom(a.SessionTTL > 0))
+	add("auth", "autoSignIn", strconv.FormatBool(a.AutoSignInOrDefault()), authFrom(a.AutoSignIn != nil))
 	admin, _, local := a.AdminUser()
 	if !local {
 		admin = "none"
