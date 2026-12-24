@@ -28,29 +28,43 @@
   let signingIn = $state(false);
   let localError = $state<string | undefined>(undefined);
 
-  // A hidden tab waits until it is shown. The server and a proxy in front of
-  // it each forget a login that nobody completes within minutes, so one that
-  // a background tab starts is often dead by the time its user is back.
+  let mounted = true;
   onMount(() => {
-    const start = (): void => {
-      if (document.hidden) return;
-      document.removeEventListener('visibilitychange', start);
-      void load();
-    };
-    document.addEventListener('visibilitychange', start);
-    start();
-    return () => document.removeEventListener('visibilitychange', start);
+    void load();
+    return () => { mounted = false; };
   });
 
+  // shown resolves once the tab is visible. The server and a proxy in front
+  // of it each forget a login that nobody completes within minutes, so one
+  // that a background tab starts is often dead by the time its user is back.
+  function shown(): Promise<void> {
+    return new Promise((resolve) => {
+      const check = (): void => {
+        if (document.hidden) return;
+        document.removeEventListener('visibilitychange', check);
+        resolve();
+      };
+      document.addEventListener('visibilitychange', check);
+      check();
+    });
+  }
+
+  // The tab can be hidden again during the request, so each way of leaving
+  // the page waits once more, and takes its one turn only then.
   async function load(): Promise<void> {
+    await shown();
     try {
       providers = await getJSON<SignInProvider[]>('/auth/providers');
     } catch (err) {
       // kritika lists its providers to anyone, so a 401 is from a proxy in
       // front of it whose own login ended. Only a page load renews that.
-      if (err instanceof ApiError && err.status === 401 && hold('proxy')) {
-        reloadTo(signinState.returnTo);
-        return;
+      if (err instanceof ApiError && err.status === 401) {
+        await shown();
+        if (!mounted) return;
+        if (hold('proxy')) {
+          reloadTo(signinState.returnTo);
+          return;
+        }
       }
       error = describe(err);
       loading = false;
@@ -58,11 +72,15 @@
     }
     release('proxy');
     const to = providers.find((p) => p.auto);
-    if (auto && to && hold('provider')) {
-      leavingFor = to.displayName;
-      // Not a history entry, so that "back" does not land here and leave again.
-      location.replace(loginHref(to));
-      return;
+    if (auto && to) {
+      await shown();
+      if (!mounted) return;
+      if (hold('provider')) {
+        leavingFor = to.displayName;
+        // Not a history entry, so that "back" does not land here and leave again.
+        location.replace(loginHref(to));
+        return;
+      }
     }
     loading = false;
   }

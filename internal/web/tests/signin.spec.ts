@@ -106,6 +106,44 @@ test.describe('automatic sign-in', () => {
   });
 });
 
+// A tab can be hidden while its provider list is still loading.
+for (const [name, status, body] of [
+  ['the provider', 200, SSO],
+  ['the proxy reload', 401, { code: 'unknown' }],
+] as const) {
+  test(`a tab hidden during the request does not leave for ${name} until it is shown`, async ({ page }) => {
+    const state = await backend(page);
+    let documents = 0;
+    await page.route((url) => url.pathname === '/', (route) => { documents++; return route.fallback(); });
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => { release = resolve; });
+    let refused = false;
+    await page.route('**/auth/providers', async (route) => {
+      await gate;
+      if (refused) return route.fulfill({ json: SSO });
+      refused = true;
+      return route.fulfill({ status, json: body });
+    });
+    const pending = page.waitForRequest('**/auth/providers');
+    const answered = page.waitForResponse('**/auth/providers');
+    await page.goto('/');
+    await pending;
+    const setHidden = (hidden: boolean) => page.evaluate((h) => {
+      Object.defineProperty(document, 'hidden', { configurable: true, get: () => h });
+      document.dispatchEvent(new Event('visibilitychange'));
+    }, hidden);
+    await setHidden(true);
+    release();
+    await answered;
+    await page.waitForTimeout(300);
+    expect(state.logins).toEqual([]);
+    expect(documents).toBe(1);
+    await setHidden(false);
+    await expect(page.locator('.account-button')).toBeVisible();
+    expect(state.logins).toHaveLength(1);
+  });
+}
+
 test.describe('a provider list that fails to load', () => {
   test('is an error, never "no providers", when the response names no reason', async ({ page }) => {
     await http2(page);
