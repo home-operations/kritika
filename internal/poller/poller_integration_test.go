@@ -19,7 +19,7 @@ import (
 	"testing"
 	"time"
 
-	gh "github.com/google/go-github/v93/github"
+	gh "github.com/google/go-github/v94/github"
 	"github.com/jackc/pgx/v5"
 	"github.com/riverqueue/river"
 	"github.com/riverqueue/river/riverdriver/riverpgxv5"

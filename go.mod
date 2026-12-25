@@ -15,7 +15,7 @@ require (
 	github.com/go-jose/go-jose/v4 v4.1.9
 	github.com/go-sprout/sprout v1.1.2
 	github.com/go-viper/mapstructure/v2 v2.6.0
-	github.com/google/go-github/v93 v93.0.0
+	github.com/google/go-github/v94 v94.0.0
 	github.com/google/jsonschema-go v0.4.4
 	github.com/google/uuid v1.6.0
 	github.com/gookit/validate/v2 v2.0.5

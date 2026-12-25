@@ -269,6 +269,12 @@ func TestCrossFieldEdges(t *testing.T) {
 			[]string{"tuning.gitHub.appJwtLifetime: KRITIKA_TUNING_GITHUB_APP_JWT_LIFETIME", "GitHub's cap"},
 		},
 		{
+			"GitHub redirects within net/http's limit",
+			func(v *Values) { v.GitHub.MaxRedirects = GitHubMaxRedirects + 1 },
+			func(v *Values) { v.GitHub.MaxRedirects = GitHubMaxRedirects },
+			[]string{"tuning.gitHub.maxRedirects: KRITIKA_TUNING_GITHUB_MAX_REDIRECTS", "net/http's limit"},
+		},
+		{
 			"app JWT outlives its refresh lead",
 			func(v *Values) { v.GitHub.TokenRefreshLead = v.GitHub.AppJWTLifetime },
 			func(v *Values) { v.GitHub.TokenRefreshLead = v.GitHub.AppJWTLifetime - time.Millisecond },

@@ -40,8 +40,8 @@ type GitHub struct {
 	// is still told apart; a secondary limit that only its body names is
 	// then a plain refusal.
 	ErrorBodyWait time.Duration `env:"KRITIKA_TUNING_GITHUB_ERROR_BODY_WAIT" envDefault:"10s" yaml:"errorBodyWait,omitempty"`
-	// MaxRedirects is how many redirects, all on the API's origin, a
-	// request follows.
+	// MaxRedirects is the redirect at which a request fails, so it follows
+	// one fewer, all on the API's origin. At most 10, where net/http stops.
 	MaxRedirects int `env:"KRITIKA_TUNING_GITHUB_MAX_REDIRECTS" envDefault:"10" yaml:"maxRedirects,omitempty"`
 	// AppJWTLifetime is how long an App JWT lives. At most GitHub's cap of
 	// ten minutes, at least 1s, and longer than TokenRefreshLead.
@@ -131,6 +131,12 @@ func init() {
 		func(v Values) error {
 			if v.GitHub.AppJWTLifetime > GitHubMaxJWTLifetime {
 				return fmt.Errorf("%s %w GitHub's cap, %s", fieldLabel("gitHub.appJwtLifetime"), errMustNotExceed, GitHubMaxJWTLifetime)
+			}
+			return nil
+		},
+		func(v Values) error {
+			if v.GitHub.MaxRedirects > GitHubMaxRedirects {
+				return fmt.Errorf("%s %w net/http's limit, %d", fieldLabel("gitHub.maxRedirects"), errMustNotExceed, GitHubMaxRedirects)
 			}
 			return nil
 		},

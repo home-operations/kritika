@@ -15,7 +15,7 @@ import (
 	"sync"
 	"time"
 
-	gh "github.com/google/go-github/v93/github"
+	gh "github.com/google/go-github/v94/github"
 
 	"github.com/home-operations/kritika/internal/forge"
 	"github.com/home-operations/kritika/internal/review"
@@ -130,9 +130,9 @@ func (c *Client) BranchTip(ctx context.Context, owner, repo, branch string) (str
 		}
 		branch = r.GetDefaultBranch()
 	}
-	// Not Repositories.GetBranch: it bypasses go-github's response checks
-	// and returns a generic status error, losing secondary rate limits that
-	// can be recognized only from the response body.
+	// Not Repositories.GetBranch: by default it goes round BareDo, so it asks
+	// GitHub while a rate limit stands, and a limit that it meets holds back
+	// no request after it.
 	var b gh.Branch
 	resp, err := c.getJSON(ctx, fmt.Sprintf("repos/%v/%v/branches/%v", owner, repo, url.PathEscape(branch)), &b)
 	if err != nil {
@@ -334,9 +334,9 @@ func (c *Client) CreateReview(
 	if len(comments) == 0 {
 		return []int64{}, nil
 	}
-	req := &gh.PullRequestReviewRequest{CommitID: new(headSHA), Event: new("COMMENT")}
+	req := gh.PullRequestReviewRequest{CommitID: new(headSHA), Event: new("COMMENT")}
 	for _, cm := range comments {
-		c := &gh.DraftReviewComment{Path: new(cm.Path), Line: new(cm.Line), Side: new("RIGHT"), Body: new(cm.Body)}
+		c := &gh.DraftReviewComment{Path: cm.Path, Line: new(cm.Line), Side: new("RIGHT"), Body: cm.Body}
 		if cm.StartLine > 0 && cm.StartLine < cm.Line {
 			c.StartLine, c.StartSide = new(cm.StartLine), new("RIGHT")
 		}
@@ -386,7 +386,7 @@ func (c *Client) Approve(ctx context.Context, owner, repo string, number int, he
 			return false, nil
 		}
 	}
-	req := &gh.PullRequestReviewRequest{CommitID: new(headSHA), Event: new("APPROVE")}
+	req := gh.PullRequestReviewRequest{CommitID: new(headSHA), Event: new("APPROVE")}
 	if _, _, err := c.api.PullRequests.CreateReview(ctx, owner, repo, number, req); err != nil {
 		return false, errors.Join(fmt.Errorf("github: approve #%d: %w", number, err), unknown)
 	}

@@ -1,6 +1,7 @@
 package github
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -14,7 +15,7 @@ import (
 	"testing/synctest"
 	"time"
 
-	gh "github.com/google/go-github/v93/github"
+	gh "github.com/google/go-github/v94/github"
 
 	"github.com/home-operations/kritika/internal/tuning"
 )
@@ -223,19 +224,6 @@ func TestRetryAfter(t *testing.T) {
 		{"primary already reset", &gh.RateLimitError{Rate: gh.Rate{Reset: gh.Timestamp{Time: now.Add(-time.Minute)}}}, time.Second, true},
 		{"secondary", fmt.Errorf("github: comment: %w", &gh.AbuseRateLimitError{RetryAfter: &twoMinutes}), 2 * time.Minute, true},
 		{"secondary with no wait", &gh.AbuseRateLimitError{}, tuning.Get().GitHub.RateLimitMaxWait, true},
-		// go-github reads the date as 0: the header is read again.
-		{"secondary with a Retry-After date", fmt.Errorf("github: comment: %w", &gh.AbuseRateLimitError{RetryAfter: new(time.Duration),
-			Response: &http.Response{StatusCode: http.StatusForbidden, Header: http.Header{"Retry-After": {now.Add(10 * time.Minute).UTC().Format(http.TimeFormat)}}}}),
-			10*time.Minute - time.Duration(now.Nanosecond()), true},
-		{"secondary with a Retry-After of seconds", &gh.AbuseRateLimitError{RetryAfter: &twoMinutes,
-			Response: &http.Response{StatusCode: http.StatusForbidden, Header: http.Header{"Retry-After": {"120"}}}}, 2 * time.Minute, true},
-		{"secondary with a Retry-After that names no wait", &gh.AbuseRateLimitError{RetryAfter: new(time.Duration),
-			Response: &http.Response{StatusCode: http.StatusForbidden, Header: http.Header{"Retry-After": {"-5"}}}}, tuning.Get().GitHub.RateLimitMaxWait, true},
-		{"secondary with a Retry-After of 0", &gh.AbuseRateLimitError{RetryAfter: new(time.Duration),
-			Response: &http.Response{StatusCode: http.StatusForbidden, Header: http.Header{"Retry-After": {"0"}}}}, tuning.Get().GitHub.RateLimitMaxWait, true},
-		{"secondary with a Retry-After date gone by", &gh.AbuseRateLimitError{RetryAfter: new(time.Duration),
-			Response: &http.Response{StatusCode: http.StatusForbidden, Header: http.Header{"Retry-After": {now.Add(-time.Minute).UTC().Format(http.TimeFormat)}}}},
-			tuning.Get().GitHub.RateLimitMaxWait, true},
 		{"refusal with a Retry-After of 0", &gh.ErrorResponse{Response: &http.Response{
 			StatusCode: http.StatusTooManyRequests, Header: http.Header{"Retry-After": {"0"}}}}, time.Second, true},
 		{"secondary that go-github refused itself", &gh.AbuseRateLimitError{RetryAfter: &twoMinutes,
@@ -253,6 +241,53 @@ func TestRetryAfter(t *testing.T) {
 			if got, limited := RetryAfter(tt.err, now); got != tt.want || limited != tt.limited {
 				t.Fatalf("RetryAfter = %s, %v; want %s, %v", got, limited, tt.want, tt.limited)
 			}
+		})
+	}
+}
+
+// TestRetryAfterOfASecondaryLimit: the wait of a secondary limit is the one
+// its headers name, as go-github reads them, and the fallback where they name
+// none that is still to come.
+func TestRetryAfterOfASecondaryLimit(t *testing.T) {
+	const fallback = 0
+	for _, tt := range []struct {
+		name   string
+		header func(now time.Time) (key, value string)
+		want   time.Duration
+	}{
+		{"seconds", func(time.Time) (string, string) { return "Retry-After", "120" }, 2 * time.Minute},
+		{"a date", func(now time.Time) (string, string) {
+			return "Retry-After", now.Add(10 * time.Minute).UTC().Format(http.TimeFormat)
+		}, 10 * time.Minute},
+		{"0", func(time.Time) (string, string) { return "Retry-After", "0" }, fallback},
+		{"a negative number", func(time.Time) (string, string) { return "Retry-After", "-5" }, fallback},
+		{"a date gone by", func(now time.Time) (string, string) {
+			return "Retry-After", now.Add(-time.Minute).UTC().Format(http.TimeFormat)
+		}, fallback},
+		{"no number or date", func(time.Time) (string, string) { return "Retry-After", "soon" }, fallback},
+		{"a reset", func(now time.Time) (string, string) {
+			return "X-RateLimit-Reset", strconv.FormatInt(now.Add(5*time.Minute).Unix(), 10)
+		}, 5 * time.Minute},
+		{"no wait", func(time.Time) (string, string) { return "X-RateLimit-Remaining", "4321" }, fallback},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				key, value := tt.header(time.Now())
+				h := http.Header{}
+				h.Set(key, value)
+				err := gh.CheckResponse(&http.Response{
+					StatusCode: http.StatusForbidden, Header: h,
+					Request: httptest.NewRequest(http.MethodGet, "https://api.github.com/test", nil),
+					Body:    io.NopCloser(strings.NewReader(`{"documentation_url":"https://docs.github.com/rest#secondary-rate-limits"}`)),
+				})
+				if _, ok := errors.AsType[*gh.AbuseRateLimitError](err); !ok {
+					t.Fatalf("CheckResponse = %v, want a secondary limit", err)
+				}
+				want := cmp.Or(tt.want, tuning.Get().GitHub.RateLimitMaxWait)
+				if got, limited := RetryAfter(fmt.Errorf("github: comment: %w", err), time.Now()); got != want || !limited {
+					t.Fatalf("RetryAfter = %s, %v; want %s", got, limited, want)
+				}
+			})
 		})
 	}
 }
