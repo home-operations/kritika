@@ -123,6 +123,10 @@ const (
 	// GitHubMaxJWTLifetime is the longest an App JWT can live: GitHub
 	// refuses one that expires further ahead.
 	GitHubMaxJWTLifetime = 10 * time.Minute
+	// GitHubMaxRedirects is the most redirects a GitHub request can be given:
+	// net/http stops at its tenth, and go-github takes no http.Client with a
+	// limit of its own.
+	GitHubMaxRedirects = 10
 	// GitLabMaxPageSize is the largest page that GitLab's listings serve.
 	GitLabMaxPageSize = 100
 	// RiverFinishedJobRetention is how long River keeps a completed or

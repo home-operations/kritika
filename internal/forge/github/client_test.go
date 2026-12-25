@@ -501,8 +501,32 @@ func TestBranchTipStaysOnTheAPIOrigin(t *testing.T) {
 	if tip, _, err := c.BranchTip(t.Context(), "o", "r", "renamed"); err != nil || tip != "tip456" {
 		t.Fatalf("BranchTip redirected within the API = %q, %v; want tip456", tip, err)
 	}
-	if tip, _, err := c.BranchTip(t.Context(), "o", "r", "moved"); err == nil || elsewhere.Load() != 0 {
-		t.Fatalf("BranchTip redirected to another origin = %q, %v, with %d requests there; want an error and none", tip, err, elsewhere.Load())
+	if tip, _, err := c.BranchTip(t.Context(), "o", "r", "moved"); !errors.Is(err, ErrRedirectRefused) || elsewhere.Load() != 0 {
+		t.Fatalf("BranchTip redirected to another origin = %q, %v, with %d requests there; want it refused and none", tip, err, elsewhere.Load())
+	}
+}
+
+// TestRedirectLimit: a redirect loop is refused at tuning's
+// GitHub.MaxRedirects, with ErrRedirectRefused even where net/http's own limit
+// is as low, and an answer with no Location is no redirect.
+func TestRedirectLimit(t *testing.T) {
+	for _, limit := range []int{1, 3, tuning.GitHubMaxRedirects} {
+		t.Run(strconv.Itoa(limit), func(t *testing.T) {
+			tuning.Override(t, func(v *tuning.Values) { v.GitHub.MaxRedirects = limit })
+			f, c := newFakeAPI(t)
+			f.mux.HandleFunc("GET /api/v3/repos/o/r/branches/main", func(w http.ResponseWriter, r *http.Request) {
+				http.Redirect(w, r, r.URL.Path, http.StatusFound)
+			})
+			if _, _, err := c.BranchTip(t.Context(), "o", "r", "main"); !errors.Is(err, ErrRedirectRefused) || len(f.requests) != limit {
+				t.Fatalf("BranchTip of a redirect loop = %v, in %d requests; want it refused in %d", err, len(f.requests), limit)
+			}
+		})
+	}
+	tuning.Override(t, func(v *tuning.Values) { v.GitHub.MaxRedirects = 1 })
+	f, c := newFakeAPI(t)
+	f.reply("GET /api/v3/repos/o/r/branches/main", http.StatusFound, "")
+	if _, _, err := c.BranchTip(t.Context(), "o", "r", "main"); err == nil || errors.Is(err, ErrRedirectRefused) {
+		t.Fatalf("BranchTip of a redirect with no Location = %v, want go-github's error", err)
 	}
 }
 

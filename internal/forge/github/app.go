@@ -309,28 +309,21 @@ func (a *App) Client(tokens *InstallationTokens) (*gh.Client, error) {
 }
 
 // ErrRedirectRefused is what a GitHub client refuses to follow a redirect
-// with: one off the API's origin, or past the tenth. Go wraps it in a
-// *url.Error, which is no failed connection to retry.
+// with: one off the API's origin, or the one that reaches tuning's
+// GitHub.MaxRedirects. Go wraps it in a *url.Error, which is no failed
+// connection to retry.
 var ErrRedirectRefused = errors.New("github: redirect refused")
 
 // newClient answers a redirect off the API's origin with an error rather than
 // following it: the transports withhold credentials from such a hop, but its
-// answer would still be read as GitHub's.
+// answer would still be read as GitHub's. go-github takes no http.Client, and
+// so no CheckRedirect: a transport over rt refuses the redirect instead.
 func newClient(rt http.RoundTripper, apiBase string) (*gh.Client, error) {
 	origin, err := url.Parse(cmp.Or(apiBase, tuning.GitHubAPIURL))
 	if err != nil {
 		return nil, fmt.Errorf("github: parse API origin: %w", err)
 	}
-	redirects := &http.Client{CheckRedirect: func(req *http.Request, via []*http.Request) error {
-		if !sameOrigin(req.URL, origin) {
-			return fmt.Errorf("%w: off %s to %s", ErrRedirectRefused, origin.Host, req.URL.Host)
-		}
-		if limit := tuning.Get().GitHub.MaxRedirects; len(via) >= limit {
-			return fmt.Errorf("%w: stopped after %d redirects", ErrRedirectRefused, limit)
-		}
-		return nil
-	}}
-	opts := []gh.ClientOptionsFunc{gh.WithHTTPClient(redirects), gh.WithTransport(rt)}
+	opts := []gh.ClientOptionsFunc{gh.WithTransport(&redirectTransport{base: rt, origin: origin})}
 	if apiBase != "" {
 		opts = append(opts, gh.WithEnterpriseURLs(apiBase, apiBase))
 	}
@@ -339,6 +332,59 @@ func newClient(rt http.RoundTripper, apiBase string) (*gh.Client, error) {
 		return nil, fmt.Errorf("github: client: %w", err)
 	}
 	return c, nil
+}
+
+// redirectTransport fails a request that is answered with a redirect off
+// origin, or with the one that reaches tuning's GitHub.MaxRedirects. It
+// refuses the answer rather than the request that would follow it, since
+// net/http's own limit of ten redirects comes between the two, with an error
+// that is no ErrRedirectRefused.
+type redirectTransport struct {
+	base   http.RoundTripper
+	origin *url.URL
+}
+
+func (t *redirectTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+	resp, err := t.base.RoundTrip(req)
+	if err != nil {
+		return nil, err
+	}
+	if err := t.refuse(req, resp); err != nil {
+		_ = resp.Body.Close()
+		return nil, err
+	}
+	return resp, nil
+}
+
+// refuse returns why resp, the answer to req, is a redirect not to follow, or
+// nil. net/http follows none without a Location, and fails one whose Location
+// does not parse.
+func (t *redirectTransport) refuse(req *http.Request, resp *http.Response) error {
+	switch resp.StatusCode {
+	case http.StatusMovedPermanently, http.StatusFound, http.StatusSeeOther, http.StatusTemporaryRedirect, http.StatusPermanentRedirect:
+	default:
+		return nil
+	}
+	location := resp.Header.Get("Location")
+	if location == "" {
+		return nil
+	}
+	target, err := req.URL.Parse(location)
+	if err != nil {
+		return nil //nolint:nilerr // net/http fails it
+	}
+	if !sameOrigin(target, t.origin) {
+		return fmt.Errorf("%w: off %s to %s", ErrRedirectRefused, t.origin.Host, target.Host)
+	}
+	// A request that follows a redirect carries the answer that sent it.
+	sent := 1
+	for r := req; r != nil && r.Response != nil; r = r.Response.Request {
+		sent++
+	}
+	if limit := tuning.Get().GitHub.MaxRedirects; sent >= limit {
+		return fmt.Errorf("%w: stopped after %d redirects", ErrRedirectRefused, limit)
+	}
+	return nil
 }
 
 // appJWT mints a short-lived App JWT with the client id as issuer, which
@@ -443,7 +489,7 @@ func (t *InstallationTokens) Token(ctx context.Context) (string, error) {
 	if time.Until(t.exp) > tuning.Get().GitHub.TokenRefreshLead {
 		return t.tok, nil
 	}
-	it, _, err := t.apps.Apps.CreateInstallationToken(ctx, t.instID, nil)
+	it, _, err := t.apps.Apps.CreateInstallationToken(ctx, t.instID, gh.CreateInstallationTokenRequest{})
 	if err != nil {
 		return "", fmt.Errorf("github: mint installation token for %d: %w", t.instID, err)
 	}
@@ -480,7 +526,7 @@ func (t *InstallationTokens) canReadChecks(ctx context.Context) (bool, error) {
 // it must not carry the App's other permissions or reach its other
 // repositories.
 func (t *InstallationTokens) ReadOnly(ctx context.Context, repo string) (string, error) {
-	it, _, err := t.apps.Apps.CreateInstallationToken(ctx, t.instID, &gh.InstallationTokenOptions{
+	it, _, err := t.apps.Apps.CreateInstallationToken(ctx, t.instID, gh.CreateInstallationTokenRequest{
 		Repositories: []string{repo},
 		Permissions:  &gh.InstallationPermissions{Contents: new("read"), Metadata: new("read")},
 	})
