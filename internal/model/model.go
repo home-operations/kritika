@@ -84,37 +84,10 @@ type Message struct {
 	Text        string
 	ToolCalls   []ToolCall
 	ToolResults []ToolResult
-	// ChatGPTOutput preserves the turn's Responses output for replay on
-	// the ChatGPT route. Other providers ignore it.
-	ChatGPTOutput *ChatGPTOutput
-}
-
-// ChatGPTOutput is a turn's Responses output items in the order the
-// ChatGPT route returned them. Their encrypted reasoning can be read back
-// only by the account that produced it, so Provider names that account's
-// provider.
-type ChatGPTOutput struct {
-	Provider string            `json:"provider"`
-	Items    []json.RawMessage `json:"items"`
-}
-
-// Kinds is the type of each item, in order, or nil for no output. An item
-// without a type is "". Kinds says what a turn with neither text nor a call
-// held.
-func (o *ChatGPTOutput) Kinds() []string {
-	if o == nil || len(o.Items) == 0 {
-		return nil
-	}
-	kinds := make([]string, len(o.Items))
-	for i, raw := range o.Items {
-		var item struct {
-			Type string `json:"type"`
-		}
-		// A malformed item is reported as "": the kinds are diagnostic.
-		_ = json.Unmarshal(raw, &item)
-		kinds[i] = item.Type
-	}
-	return kinds
+	// ProviderOutput is an assistant turn as its provider returned it, which
+	// that provider gets back in place of, or beside, Text and ToolCalls.
+	// Other providers ignore it.
+	ProviderOutput *ProviderOutput
 }
 
 // ToolDef describes a tool that the model can call. InputSchema is a JSON
@@ -243,10 +216,10 @@ type StepRequest struct {
 type StepResponse struct {
 	Text      string
 	ToolCalls []ToolCall
-	// ChatGPTOutput is the output to replay with this turn.
-	ChatGPTOutput *ChatGPTOutput
-	Stop          StopReason
-	Usage         Usage
+	// ProviderOutput is the output to replay with this turn, nil for none.
+	ProviderOutput *ProviderOutput
+	Stop           StopReason
+	Usage          Usage
 	// CostUSD is the provider's reported cost, else the cost Pricing gives,
 	// else zero.
 	CostUSD float64
@@ -356,30 +329,33 @@ func StepBudgetWithin(requestTimeout time.Duration) time.Duration {
 }
 
 // NewStepper builds the adapter for a provider. An empty baseURL means the
-// provider's default endpoint. headers and client can be nil. timeout bounds
-// one request, tuning's Model.DefaultStepTimeout when zero. The adapter
-// sends each request once: the gateway and the workers retry a step with the
-// provider's retries (adapter.Step).
+// provider's default endpoint. provider identifies it: a turn's output goes
+// back only to the provider that produced it, and "" keeps and replays none.
+// headers and client can be nil. timeout bounds one request, tuning's
+// Model.DefaultStepTimeout when zero. The adapter sends each request once, and
+// once more without the replayed output when the provider refuses it: the
+// gateway and the workers retry a step with the provider's retries
+// (adapter.Step).
 func NewStepper(
-	t ProviderType, baseURL, apiKey string, headers map[string]string, pricing Pricing, timeout time.Duration, client *http.Client,
+	t ProviderType, provider, baseURL, apiKey string, headers map[string]string, pricing Pricing, timeout time.Duration, client *http.Client,
 ) (Stepper, error) {
 	switch t {
 	case ProviderOpenRouter:
 		baseURL = cmp.Or(baseURL, OpenRouterBaseURL)
-		return NewOpenAI(OpenAIConfig{BaseURL: baseURL, APIKey: apiKey, Headers: headers, HTTPClient: client, OpenRouter: true, Pricing: pricing,
-			RequestTimeout: timeout})
+		return NewOpenAI(OpenAIConfig{Provider: provider, BaseURL: baseURL, APIKey: apiKey, Headers: headers,
+			HTTPClient: client, OpenRouter: true, Pricing: pricing, RequestTimeout: timeout})
 	case ProviderOpenAI:
 		// Set, so the client never falls back to OPENAI_BASE_URL.
 		baseURL = cmp.Or(baseURL, OpenAIBaseURL)
-		return NewOpenAI(OpenAIConfig{BaseURL: baseURL, APIKey: apiKey, Headers: headers, HTTPClient: client, Pricing: pricing,
-			RequestTimeout: timeout})
+		return NewOpenAI(OpenAIConfig{Provider: provider, BaseURL: baseURL, APIKey: apiKey, Headers: headers,
+			HTTPClient: client, Pricing: pricing, RequestTimeout: timeout})
 	case ProviderAnthropic:
-		return NewAnthropic(AnthropicConfig{BaseURL: baseURL, APIKey: apiKey, Headers: headers, HTTPClient: client, Pricing: pricing,
-			RequestTimeout: timeout})
+		return NewAnthropic(AnthropicConfig{Provider: provider, BaseURL: baseURL, APIKey: apiKey, Headers: headers,
+			HTTPClient: client, Pricing: pricing, RequestTimeout: timeout})
 	case ProviderOpenCode:
 		baseURL = cmp.Or(baseURL, OpenCodeBaseURL)
-		return NewOpenAI(OpenAIConfig{BaseURL: baseURL, APIKey: apiKey, Headers: headers, HTTPClient: client, OpenCode: true, Pricing: pricing,
-			RequestTimeout: timeout})
+		return NewOpenAI(OpenAIConfig{Provider: provider, BaseURL: baseURL, APIKey: apiKey, Headers: headers,
+			HTTPClient: client, OpenCode: true, Pricing: pricing, RequestTimeout: timeout})
 	case ProviderChatGPT:
 		return nil, errors.New("model: a chatgpt provider takes a token source, not a key")
 	default:

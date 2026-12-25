@@ -36,8 +36,8 @@ func TestChatGPTProvider(t *testing.T) {
 				}
 				return
 			}
-			if err != nil || p.ChatGPTSessionKey() != tt.key {
-				t.Fatalf("key = %s, err = %v", p.ChatGPTSessionKey(), err)
+			if err != nil || p.ID() != tt.key {
+				t.Fatalf("key = %s, err = %v", p.ID(), err)
 			}
 		})
 	}

@@ -462,7 +462,7 @@ func TestChatGPTMasksToken(t *testing.T) {
 					t.Fatal("tool input contains token")
 				}
 			}
-			if out := resp.ChatGPTOutput; out != nil {
+			if out := resp.ProviderOutput; out != nil {
 				for _, item := range out.Items {
 					if strings.Contains(string(item), "at-secret") {
 						t.Fatal("replay output contains token")

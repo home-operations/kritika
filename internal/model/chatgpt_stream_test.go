@@ -17,7 +17,7 @@ func outputItemDone(index int, item string) string {
 
 // planOutput is newTestChatGPT's output of items, a JSON array. It is nil for
 // "null".
-func planOutput(t *testing.T, items string) *ChatGPTOutput {
+func planOutput(t *testing.T, items string) *ProviderOutput {
 	t.Helper()
 	var raw []json.RawMessage
 	if err := json.Unmarshal([]byte(items), &raw); err != nil {
@@ -26,7 +26,7 @@ func planOutput(t *testing.T, items string) *ChatGPTOutput {
 	if raw == nil {
 		return nil
 	}
-	return &ChatGPTOutput{Provider: testPlan, Items: raw}
+	return &ProviderOutput{Provider: testPlan, Items: raw}
 }
 
 func TestChatGPTReplaysOutput(t *testing.T) {
@@ -51,13 +51,13 @@ func TestChatGPTReplaysOutput(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			want := &ChatGPTOutput{Provider: testPlan, Items: []json.RawMessage{json.RawMessage(reasoning), json.RawMessage(call), json.RawMessage(message)}}
-			if !reflect.DeepEqual(resp.ChatGPTOutput, want) {
-				t.Fatalf("output = %s, want %s", mustJSON(resp.ChatGPTOutput), output)
+			want := &ProviderOutput{Provider: testPlan, Items: []json.RawMessage{json.RawMessage(reasoning), json.RawMessage(call), json.RawMessage(message)}}
+			if !reflect.DeepEqual(resp.ProviderOutput, want) {
+				t.Fatalf("output = %s, want %s", mustJSON(resp.ProviderOutput), output)
 			}
 			prefix := got.body["input"].([]any)
 			req.Messages = append(req.Messages,
-				Message{Role: RoleAssistant, Text: resp.Text, ToolCalls: resp.ToolCalls, ChatGPTOutput: resp.ChatGPTOutput},
+				Message{Role: RoleAssistant, Text: resp.Text, ToolCalls: resp.ToolCalls, ProviderOutput: resp.ProviderOutput},
 				Message{Role: RoleUser, ToolResults: []ToolResult{{CallID: "call_1", Content: "file contents"}}})
 			if _, err := client.Step(t.Context(), req); err != nil {
 				t.Fatal(err)
@@ -107,7 +107,7 @@ func TestChatGPTStreamedOutput(t *testing.T) {
 			}
 			want := StepResponse{Text: tt.text, ToolCalls: tt.calls, Stop: tt.stop, Model: "gpt-x", ChatGPTPlan: true,
 				Usage: Usage{Input: 200, CacheRead: 500, Output: 59}}
-			want.ChatGPTOutput = planOutput(t, tt.output)
+			want.ProviderOutput = planOutput(t, tt.output)
 			if !reflect.DeepEqual(resp, want) {
 				t.Fatalf("Step = %+v, want %+v", resp, want)
 			}
@@ -127,7 +127,7 @@ func TestChatGPTEmptyResponse(t *testing.T) {
 			srv, _ := fakeProvider(t, http.StatusOK, tt.body)
 			resp, err := newTestChatGPT(t, srv, nil).Step(t.Context(), StepRequest{Model: "gpt-x"})
 			want := StepResponse{Stop: StopEndTurn, Model: "gpt-x", ChatGPTPlan: true, Usage: Usage{Input: 200, CacheRead: 500, Output: 59}}
-			want.ChatGPTOutput = planOutput(t, tt.output)
+			want.ProviderOutput = planOutput(t, tt.output)
 			if err != nil || !reflect.DeepEqual(resp, want) {
 				t.Fatalf("Step = %+v, %v; want %+v", resp, err, want)
 			}
@@ -175,11 +175,11 @@ func TestChatGPTReplayable(t *testing.T) {
 	const call = `{"type":"function_call","id":"fc_1","call_id":"call_1","name":"read_file","namespace":"kritika","arguments":"{}"}`
 	const message = `{"type":"message","id":"msg_1","role":"assistant","content":[{"type":"output_text","text":"reading"}]}`
 	turn := func(items ...string) Message {
-		out := &ChatGPTOutput{Provider: testPlan}
+		out := &ProviderOutput{Provider: testPlan}
 		for _, item := range items {
 			out.Items = append(out.Items, json.RawMessage(item))
 		}
-		return Message{Role: RoleAssistant, Text: "reading", ToolCalls: []ToolCall{{ID: "call_1", Name: "read_file"}}, ChatGPTOutput: out}
+		return Message{Role: RoleAssistant, Text: "reading", ToolCalls: []ToolCall{{ID: "call_1", Name: "read_file"}}, ProviderOutput: out}
 	}
 	with := func(m Message, edit func(*Message)) Message { edit(&m); return m }
 	for _, tt := range []struct {
@@ -224,12 +224,12 @@ func TestChatGPTSendsUnreplayableTurnsAsTextAndCalls(t *testing.T) {
 		types []string
 	}{
 		{"reasoning that leads to no item", []Message{
-			{Role: RoleAssistant, Text: "(no response)", ChatGPTOutput: &ChatGPTOutput{Provider: testPlan, Items: []json.RawMessage{json.RawMessage(reasoning)}}},
+			{Role: RoleAssistant, Text: "(no response)", ProviderOutput: &ProviderOutput{Provider: testPlan, Items: []json.RawMessage{json.RawMessage(reasoning)}}},
 			{Role: RoleUser, Text: "go on"},
 		}, []string{"message", "message", "message"}},
 		{"another provider's output", []Message{
 			{Role: RoleAssistant, ToolCalls: []ToolCall{{ID: "call_1", Name: "read_file", Input: json.RawMessage(`{}`)}},
-				ChatGPTOutput: &ChatGPTOutput{Provider: "other", Items: []json.RawMessage{json.RawMessage(reasoning), json.RawMessage(call)}}},
+				ProviderOutput: &ProviderOutput{Provider: "other", Items: []json.RawMessage{json.RawMessage(reasoning), json.RawMessage(call)}}},
 			{Role: RoleUser, ToolResults: []ToolResult{{CallID: "call_1", Content: "file contents"}}},
 		}, []string{"message", "function_call", "function_call_output"}},
 	} {
@@ -296,7 +296,7 @@ func TestChatGPTResendsWithoutRefusedReasoning(t *testing.T) {
 	failed := answer{http.StatusOK, sse(responseEvent("response.failed", `{"id":"resp_1","object":"response","status":"failed","error":{"code":"invalid_encrypted_content","message":"could not be verified"}}`))}
 	ok := answer{http.StatusOK, completed(textOutput, responseUsage)}
 	turn := Message{Role: RoleAssistant, ToolCalls: []ToolCall{{ID: "call_1", Name: "read_file", Input: json.RawMessage(`{}`)}},
-		ChatGPTOutput: &ChatGPTOutput{Provider: testPlan, Items: []json.RawMessage{json.RawMessage(reasoning), json.RawMessage(call)}}}
+		ProviderOutput: &ProviderOutput{Provider: testPlan, Items: []json.RawMessage{json.RawMessage(reasoning), json.RawMessage(call)}}}
 	result := Message{Role: RoleUser, ToolResults: []ToolResult{{CallID: "call_1", Content: "file contents"}}}
 	for _, tt := range []struct {
 		name     string
@@ -311,7 +311,7 @@ func TestChatGPTResendsWithoutRefusedReasoning(t *testing.T) {
 			srv, bodies := sequence(t, tt.answers...)
 			sent := turn
 			if !tt.replayed {
-				sent.ChatGPTOutput = &ChatGPTOutput{Provider: "other", Items: turn.ChatGPTOutput.Items}
+				sent.ProviderOutput = &ProviderOutput{Provider: "other", Items: turn.ProviderOutput.Items}
 			}
 			req := StepRequest{Model: "gpt-x", Messages: []Message{{Role: RoleUser, Text: "look"}, sent, result}}
 			resp, err := newTestChatGPT(t, srv, nil).Step(t.Context(), req)
@@ -346,19 +346,19 @@ func TestChatGPTOnceKeepsNoOutput(t *testing.T) {
 	if err != nil || resp.Text != "hello" {
 		t.Fatalf("Step = %+v, %v", resp, err)
 	}
-	if _, ok := got.body["include"]; ok || resp.ChatGPTOutput != nil {
-		t.Fatalf("include = %v, output = %+v; want neither on a step no later one reads", got.body["include"], resp.ChatGPTOutput)
+	if _, ok := got.body["include"]; ok || resp.ProviderOutput != nil {
+		t.Fatalf("include = %v, output = %+v; want neither on a step no later one reads", got.body["include"], resp.ProviderOutput)
 	}
 }
 
-func TestChatGPTOutputKinds(t *testing.T) {
+func TestProviderOutputKinds(t *testing.T) {
 	for _, tt := range []struct {
 		name string
-		out  *ChatGPTOutput
+		out  *ProviderOutput
 		want []string
 	}{
 		{"no output", nil, nil},
-		{"no items", &ChatGPTOutput{Provider: testPlan}, nil},
+		{"no items", &ProviderOutput{Provider: testPlan}, nil},
 		{"a turn", planOutput(t, `[{"type":"reasoning","id":"rs_1"},{"type":"function_call","call_id":"call_1"},{"type":"message","role":"assistant"}]`),
 			[]string{"reasoning", "function_call", "message"}},
 		{"an item without a type", planOutput(t, `[{"id":"x"}, "not an object"]`), []string{"", ""}},

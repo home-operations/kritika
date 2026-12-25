@@ -84,8 +84,8 @@ type StepEvent struct {
 	Calls    []StepCall
 	Duration time.Duration
 	Usage    model.Usage
-	// Items are the kinds of the step's Responses output items, on the
-	// ChatGPT route. Items is nil elsewhere.
+	// Items are the kinds of the step's provider output items. Items is nil
+	// for a step whose provider returned none to replay.
 	Items []string
 }
 
@@ -382,7 +382,7 @@ func (r Run) endedWith(toolDefs []model.ToolDef, messages []model.Message, resp 
 	return &Conversation{
 		System: r.System, Tools: toolDefs, Tokens: resp.Usage.Prompt() + resp.Usage.Output,
 		Messages: append(slices.Clone(messages), model.Message{
-			Role: model.RoleAssistant, Text: resp.Text, ToolCalls: resp.ToolCalls, ChatGPTOutput: resp.ChatGPTOutput,
+			Role: model.RoleAssistant, Text: resp.Text, ToolCalls: resp.ToolCalls, ProviderOutput: resp.ProviderOutput,
 		}),
 	}
 }
@@ -492,10 +492,10 @@ func (r Run) Do(ctx context.Context) (result Result) {
 		}
 		result.add(resp)
 
-		event := StepEvent{Index: step, Usage: resp.Usage, Items: resp.ChatGPTOutput.Kinds()}
+		event := StepEvent{Index: step, Usage: resp.Usage, Items: resp.ProviderOutput.Kinds()}
 		cutOffs = cutOffStreak(cutOffs, resp)
 		empties = emptyStreak(empties, resp)
-		assistant := model.Message{Role: model.RoleAssistant, Text: resp.Text, ToolCalls: resp.ToolCalls, ChatGPTOutput: resp.ChatGPTOutput}
+		assistant := model.Message{Role: model.RoleAssistant, Text: resp.Text, ToolCalls: resp.ToolCalls, ProviderOutput: resp.ProviderOutput}
 
 		if len(resp.ToolCalls) == 0 {
 			event.Duration = time.Since(start)

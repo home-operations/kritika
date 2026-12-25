@@ -38,6 +38,10 @@ func userAgent() string { return tuning.UserAgent(Version) }
 
 // OpenAIConfig configures an OpenAI chat-completions adapter.
 type OpenAIConfig struct {
+	// Provider names the provider the adapter serves. The reasoning it
+	// returns with a turn goes back only to the same provider, on the
+	// conversation's later steps. "" keeps and sends back none.
+	Provider string
 	// BaseURL is the API root, ".../v1". Empty means the SDK's default.
 	BaseURL string
 	APIKey  string
@@ -53,8 +57,8 @@ type OpenAIConfig struct {
 	// ReportsModel trusts the response's model field to name the model
 	// that answered, as kritika's model gateway sets it.
 	ReportsModel bool
-	// Gateway carries the ChatGPT output kritika's model gateway returns
-	// with a turn back to it on the turn's later steps.
+	// Gateway carries the provider output that kritika's model gateway
+	// returns with a turn back to it on the conversation's later steps.
 	Gateway bool
 	// OpenCode names the step's conversation in the header that OpenCode Go
 	// and Zen route and cache prompts by. Without it they refuse the request.
@@ -102,6 +106,7 @@ const ReviewerHeader = "X-Kritika-Reviewer"
 // compatible with it.
 type OpenAI struct {
 	client       openai.Client
+	provider     string
 	openRouter   bool
 	reportsModel bool
 	gateway      bool
@@ -171,7 +176,8 @@ func NewOpenAI(cfg OpenAIConfig) (*OpenAI, error) {
 		opts = append(opts, option.WithHeader(k, v))
 	}
 	return &OpenAI{
-		client: openai.NewClient(opts...), openRouter: cfg.OpenRouter, reportsModel: cfg.OpenRouter || cfg.ReportsModel,
+		client: openai.NewClient(opts...), provider: cfg.Provider,
+		openRouter: cfg.OpenRouter, reportsModel: cfg.OpenRouter || cfg.ReportsModel,
 		gateway: cfg.Gateway, openCode: cfg.OpenCode, sessionHeaders: session, pricing: cfg.Pricing, now: time.Now,
 	}, nil
 }
@@ -192,7 +198,8 @@ func (o *OpenAI) Step(ctx context.Context, req StepRequest) (StepResponse, error
 	if err := checkRequest(req); err != nil {
 		return StepResponse{}, err
 	}
-	params, err := o.params(req)
+	reasoning, replayed := replayedReasoning(req.Messages, o.provider, false)
+	params, err := o.params(req, reasoning)
 	if err != nil {
 		return StepResponse{}, err
 	}
@@ -204,6 +211,26 @@ func (o *OpenAI) Step(ctx context.Context, req StepRequest) (StepResponse, error
 		for k, v := range o.sessionHeaders {
 			opts = append(opts, option.WithHeader(k, strings.ReplaceAll(v, SessionPlaceholder, req.Session)))
 		}
+	}
+	send := func(id, alias string, fallbacks []string) (StepResponse, error) {
+		resp, err := o.step(ctx, params, id, alias, fallbacks, opts...)
+		// Steps on another provider or model leave DeepSeek no reasoning of
+		// its own to get back.
+		fill := o.provider != "" && wantsReasoning(err, reasoning)
+		if replayed || fill {
+			resp, err = resend(resp, err, func() (StepResponse, error) {
+				reasoning, _ := replayedReasoning(req.Messages, "", fill)
+				other, err := o.params(req, reasoning)
+				if err != nil {
+					return StepResponse{}, err
+				}
+				return o.step(ctx, other, id, alias, fallbacks, opts...)
+			})
+		}
+		if req.Once {
+			resp.ProviderOutput = nil
+		}
+		return resp, err
 	}
 	if o.openRouter {
 		// OpenRouter walks the models list itself, primary first. The
@@ -223,7 +250,7 @@ func (o *OpenAI) Step(ctx context.Context, req StepRequest) (StepResponse, error
 			// nearest level each model in the list takes.
 			opts = append(opts, option.WithJSONSet("reasoning", map[string]any{"effort": string(req.Effort)}))
 		}
-		resp, err := o.step(ctx, params, req.Model, "", req.Fallbacks, opts...)
+		resp, err := send(req.Model, "", req.Fallbacks)
 		if err != nil {
 			return StepResponse{}, fmt.Errorf("model: %s: %w", req.Model, err)
 		}
@@ -237,7 +264,7 @@ func (o *OpenAI) Step(ctx context.Context, req StepRequest) (StepResponse, error
 				return StepResponse{}, err
 			}
 		}
-		return o.step(ctx, params, id, alias, nil, opts...)
+		return send(id, alias, nil)
 	})
 }
 
@@ -290,7 +317,7 @@ func (o *OpenAI) step(
 		Usage    struct {
 			Cost json.RawMessage `json:"cost"`
 		} `json:"usage"`
-		chatGPTCarry
+		outputCarry
 	}
 	if raw := cc.RawJSON(); raw != "" {
 		if err := json.Unmarshal([]byte(raw), &extra); err != nil {
@@ -299,7 +326,9 @@ func (o *OpenAI) step(
 	}
 	out.Upstream = extra.Provider
 	if o.gateway {
-		out.ChatGPTOutput = extra.ChatGPTOutput
+		out.ProviderOutput = extra.ProviderOutput
+	} else {
+		out.ProviderOutput = reasoningOutput(o.provider, msg.RawJSON())
 	}
 	if cost, ok := reportedCost(extra.Usage.Cost); ok {
 		out.CostUSD = cost
@@ -390,16 +419,19 @@ func openAIStop(finish string) StopReason {
 	}
 }
 
-// params maps everything but the model, which each attempt sets.
-func (o *OpenAI) params(req StepRequest) (openai.ChatCompletionNewParams, error) {
+// params maps everything but the model, which each attempt sets. reasoning is
+// replayedReasoning's for req's messages.
+func (o *OpenAI) params(req StepRequest, reasoning []map[string]any) (openai.ChatCompletionNewParams, error) {
 	var p openai.ChatCompletionNewParams
 	if req.System != "" {
 		p.Messages = append(p.Messages, openai.SystemMessage(req.System))
 	}
-	for _, m := range req.Messages {
+	for i, m := range req.Messages {
 		messages := openAIMessages(m)
-		if o.gateway && m.Role == RoleAssistant && m.ChatGPTOutput != nil {
-			messages[0].OfAssistant.SetExtraFields(map[string]any{chatGPTOutputField: m.ChatGPTOutput})
+		if o.gateway && m.Role == RoleAssistant && m.ProviderOutput != nil {
+			messages[0].OfAssistant.SetExtraFields(map[string]any{providerOutputField: m.ProviderOutput})
+		} else if len(reasoning[i]) > 0 {
+			messages[0].OfAssistant.SetExtraFields(reasoning[i])
 		}
 		p.Messages = append(p.Messages, messages...)
 	}

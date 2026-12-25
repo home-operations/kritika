@@ -27,7 +27,7 @@ func StepperBuilder(sessions PlanSessions) func(configfile.Provider) (model.Step
 		if p.Type != configfile.ProviderChatGPT {
 			return BuildStepper(p)
 		}
-		tokens := &planTokens{sessions: sessions, key: p.ChatGPTSessionKey()}
+		tokens := &planTokens{sessions: sessions, key: p.ID()}
 		return model.NewChatGPT(model.ChatGPTConfig{
 			BaseURL: p.BaseURL, Provider: tokens.key,
 			Tokens: tokens, ObserveAllowances: tokens.observe, RequestTimeout: p.Timeout,

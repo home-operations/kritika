@@ -206,7 +206,7 @@ func (r *ChatGPTRefresher) configured() map[string]bool {
 	out := map[string]bool{}
 	add := func(t *configfile.Account) {
 		for _, p := range f.ChatGPTProviders(t) {
-			out[p.ChatGPTSessionKey()] = true
+			out[p.ID()] = true
 		}
 	}
 	add(nil)

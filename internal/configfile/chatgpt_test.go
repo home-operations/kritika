@@ -18,14 +18,14 @@ func TestChatGPTProviders(t *testing.T) {
 	for _, tt := range []struct{ name, key string }{{"openrouter", "openrouter"}, {"own", "github/acme/own"}} {
 		t.Run(tt.name, func(t *testing.T) {
 			p, ok := f.Provider(&f.Accounts[0], tt.name)
-			if !ok || p.Type != ProviderChatGPT || p.ChatGPTSessionKey() != tt.key || p.APIKeyValue().Value() != "" {
+			if !ok || p.Type != ProviderChatGPT || p.ID() != tt.key || p.APIKeyValue().Value() != "" {
 				t.Fatalf("provider = %+v, %v", p, ok)
 			}
 		})
 	}
-	t.Run("the parsed maps carry the session keys", func(t *testing.T) {
-		if f.Providers["openrouter"].ChatGPTSessionKey() != "openrouter" || f.Accounts[0].Providers["own"].ChatGPTSessionKey() != "github/acme/own" {
-			t.Fatalf("keys = %q, %q", f.Providers["openrouter"].ChatGPTSessionKey(), f.Accounts[0].Providers["own"].ChatGPTSessionKey())
+	t.Run("the parsed maps carry the IDs", func(t *testing.T) {
+		if f.Providers["openrouter"].ID() != "openrouter" || f.Accounts[0].Providers["own"].ID() != "github/acme/own" {
+			t.Fatalf("keys = %q, %q", f.Providers["openrouter"].ID(), f.Accounts[0].Providers["own"].ID())
 		}
 	})
 	for _, tt := range []struct{ name, doc, want string }{
@@ -46,7 +46,7 @@ func TestChatGPTProviders(t *testing.T) {
 			t.Fatal(err)
 		}
 		p, ok := f.Provider(nil, "plan")
-		if !ok || p.Type != ProviderChatGPT || p.ChatGPTSessionKey() != "plan" {
+		if !ok || p.Type != ProviderChatGPT || p.ID() != "plan" {
 			t.Fatalf("file provider = %+v, %v", p, ok)
 		}
 	})
@@ -70,7 +70,7 @@ func TestFileChatGPTProviders(t *testing.T) {
 			got := f.ChatGPTProviders(&Account{Forge: ForgeGitHub, Name: "acme", Providers: tt.own})
 			keys := map[string]string{}
 			for name, p := range got {
-				keys[name] = p.ChatGPTSessionKey()
+				keys[name] = p.ID()
 			}
 			if !maps.Equal(keys, tt.want) {
 				t.Fatalf("providers = %v, want %v", keys, tt.want)

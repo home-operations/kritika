@@ -37,7 +37,7 @@ func loginChatGPT(ctx context.Context, cfg *config.Config, args []string, logger
 	if !ready {
 		return errors.New("chatgpt: the schema is not ready; wait for kritika serve to apply migrations")
 	}
-	key := p.ChatGPTSessionKey()
+	key := p.ID()
 	session, err := st.PrepareChatGPTSession(ctx, key)
 	if err != nil {
 		return err

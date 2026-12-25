@@ -129,7 +129,7 @@ func TestPromptEstimate(t *testing.T) {
 		`{"role":"assistant","content":null,"tool_calls":[{"id":"c1","type":"function","function":{"name":"read_file","arguments":"{}"}}]}]}`
 	replayed := `{"model":"kritika","messages":[{"role":"user","content":"review"},` +
 		`{"role":"assistant","content":null,"tool_calls":[{"id":"c1","type":"function","function":{"name":"read_file","arguments":"{}"}}],` +
-		`"kritika_chatgpt_output":{"provider":"plan","items":[` + reasoning + `,` + call + `]}}]}`
+		`"kritika_provider_output":{"provider":"plan","items":[` + reasoning + `,` + call + `]}}]}`
 	for _, tt := range []struct {
 		name string
 		body string

@@ -19,7 +19,7 @@ func (s *Server) getChatGPTAllowances(w http.ResponseWriter, r *http.Request, t 
 	providers := t.file.ChatGPTProviders(t.account)
 	out := make([]ChatGPTProviderUsage, 0, len(providers))
 	for _, name := range slices.Sorted(maps.Keys(providers)) {
-		connected, allowances, err := s.store.ChatGPTAllowances(r.Context(), providers[name].ChatGPTSessionKey())
+		connected, allowances, err := s.store.ChatGPTAllowances(r.Context(), providers[name].ID())
 		if err != nil {
 			return err
 		}
