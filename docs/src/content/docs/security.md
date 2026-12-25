@@ -1123,10 +1123,10 @@ node's user namespace.
   member of its account can read it
   ([retention](/configuration/#how-kritika-runs)).
 - A review agent's conversation is also kept, for the pull request's next
-  re-review. It is kept unmasked, since a provider's prompt cache matches
-  only the exact text. No dashboard view shows it, a conversation that
-  holds the run's own tokens is not kept, and the leader deletes it after
-  two hours.
+  re-review, with the reasoning that the provider returned. It is kept
+  unmasked, since a provider's prompt cache matches only the exact text. No
+  dashboard view shows it, a conversation that holds the run's own tokens is
+  not kept, and the leader deletes it after two hours.
 - Every write by an admin is audit-logged in the same transaction as the
   change it makes. The Settings page shows a secret only as set or not,
   with a URL's credentials hidden.

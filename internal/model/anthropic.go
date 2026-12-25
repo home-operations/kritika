@@ -18,6 +18,8 @@ import (
 
 // AnthropicConfig configures an Anthropic Messages adapter.
 type AnthropicConfig struct {
+	// Provider is as OpenAIConfig.Provider.
+	Provider string
 	// BaseURL is the API root, without "/v1". Empty means the SDK's default.
 	BaseURL string
 	APIKey  string
@@ -33,6 +35,7 @@ type AnthropicConfig struct {
 // Anthropic is a Stepper over the Anthropic Messages API.
 type Anthropic struct {
 	client         anthropic.Client
+	provider       string
 	sessionHeaders map[string]string
 	pricing        Pricing
 	now            func() time.Time
@@ -64,7 +67,8 @@ func NewAnthropic(cfg AnthropicConfig) (*Anthropic, error) {
 	for k, v := range static {
 		opts = append(opts, option.WithHeader(k, v))
 	}
-	return &Anthropic{client: anthropic.NewClient(opts...), sessionHeaders: session, pricing: cfg.Pricing, now: time.Now}, nil
+	return &Anthropic{client: anthropic.NewClient(opts...), provider: cfg.Provider, sessionHeaders: session, pricing: cfg.Pricing,
+		now: time.Now}, nil
 }
 
 // Step implements Stepper.
@@ -72,7 +76,7 @@ func (a *Anthropic) Step(ctx context.Context, req StepRequest) (StepResponse, er
 	if err := checkRequest(req); err != nil {
 		return StepResponse{}, err
 	}
-	params, err := anthropicParams(req)
+	params, replayed, err := anthropicParams(req, a.provider)
 	if err != nil {
 		return StepResponse{}, err
 	}
@@ -87,26 +91,61 @@ func (a *Anthropic) Step(ctx context.Context, req StepRequest) (StepResponse, er
 		if err != nil {
 			return StepResponse{}, err
 		}
-		params.Model = id
-		msg, err := a.client.Messages.New(ctx, params, opts...)
-		if err != nil {
-			return StepResponse{}, err
+		resp, err := a.step(ctx, params, id, alias, opts...)
+		if replayed {
+			resp, err = resend(resp, err, func() (StepResponse, error) {
+				plain, _, err := anthropicParams(req, "")
+				if err != nil {
+					return StepResponse{}, err
+				}
+				return a.step(ctx, plain, id, alias, opts...)
+			})
 		}
-		out := StepResponse{Stop: anthropicStop(msg.StopReason), Model: id}
-		for _, b := range msg.Content {
-			switch b.Type {
-			case "text":
-				out.Text += b.Text
-			case "tool_use":
-				out.ToolCalls = append(out.ToolCalls, ToolCall{ID: b.ID, Name: b.Name, Input: b.Input})
-			}
+		if req.Once {
+			resp.ProviderOutput = nil
 		}
-		u := msg.Usage
-		out.Usage = Usage{Input: u.InputTokens, CacheRead: u.CacheReadInputTokens, CacheWrite: u.CacheCreationInputTokens, Output: u.OutputTokens}
-		out.CostUSD, out.Unpriced = a.pricing.cost(id, alias, out.Usage)
-		return out, nil
+		return resp, err
 	})
 }
+
+// step sends modelID, priced under alias when it has no price of its own.
+func (a *Anthropic) step(
+	ctx context.Context, params anthropic.MessageNewParams, modelID, alias string, opts ...option.RequestOption,
+) (StepResponse, error) {
+	params.Model = modelID
+	msg, err := a.client.Messages.New(ctx, params, opts...)
+	if err != nil {
+		return StepResponse{}, err
+	}
+	out := StepResponse{Stop: anthropicStop(msg.StopReason), Model: modelID}
+	blocks := make([]json.RawMessage, len(msg.Content))
+	thought := false
+	for i, b := range msg.Content {
+		blocks[i] = json.RawMessage(b.RawJSON())
+		switch b.Type {
+		case textBlock:
+			out.Text += b.Text
+		case "tool_use":
+			out.ToolCalls = append(out.ToolCalls, ToolCall{ID: b.ID, Name: b.Name, Input: b.Input})
+		case thinkingBlock, redactedThinkingBlock:
+			thought = true
+		}
+	}
+	if thought && a.provider != "" {
+		out.ProviderOutput = &ProviderOutput{Provider: a.provider, Items: blocks}
+	}
+	u := msg.Usage
+	out.Usage = Usage{Input: u.InputTokens, CacheRead: u.CacheReadInputTokens, CacheWrite: u.CacheCreationInputTokens, Output: u.OutputTokens}
+	out.CostUSD, out.Unpriced = a.pricing.cost(modelID, alias, out.Usage)
+	return out, nil
+}
+
+// The content blocks that a turn is made of, besides its tool calls.
+const (
+	textBlock             = "text"
+	thinkingBlock         = "thinking"
+	redactedThinkingBlock = "redacted_thinking"
+)
 
 func anthropicStop(s anthropic.StopReason) StopReason {
 	switch s {
@@ -121,12 +160,13 @@ func anthropicStop(s anthropic.StopReason) StopReason {
 	}
 }
 
-// anthropicParams maps everything but the model, which each attempt sets.
-// The system prompt and the last block of the last message are cache
+// anthropicParams maps everything but the model, which each attempt sets. It
+// replays the turns that provider produced, and reports whether it replayed
+// any. The system prompt and the last block of the last message are cache
 // breakpoints: the first caches the instructions, the second everything so
 // far, which the next step of a tool loop reads back. A step no other reads
 // back has none.
-func anthropicParams(req StepRequest) (anthropic.MessageNewParams, error) {
+func anthropicParams(req StepRequest, provider string) (anthropic.MessageNewParams, bool, error) {
 	p := anthropic.MessageNewParams{MaxTokens: req.MaxTokens}
 	if p.MaxTokens <= 0 {
 		p.MaxTokens = tuning.Get().Model.AnthropicMaxTokens
@@ -140,9 +180,15 @@ func anthropicParams(req StepRequest) (anthropic.MessageNewParams, error) {
 			p.System[0].CacheControl = anthropic.NewCacheControlEphemeralParam()
 		}
 	}
+	replayed := false
 	var last []anthropic.ContentBlockParamUnion
 	for _, m := range req.Messages {
-		blocks := anthropicBlocks(m)
+		blocks := anthropicReplay(m, provider)
+		if len(blocks) > 0 {
+			replayed = true
+		} else {
+			blocks = anthropicBlocks(m)
+		}
 		if len(blocks) == 0 {
 			continue
 		}
@@ -159,12 +205,12 @@ func anthropicParams(req StepRequest) (anthropic.MessageNewParams, error) {
 		}
 	}
 	if len(req.Tools) == 0 {
-		return p, nil
+		return p, replayed, nil
 	}
 	for _, t := range req.Tools {
 		schema, err := anthropicSchema(t.InputSchema)
 		if err != nil {
-			return p, fmt.Errorf("model: tool %s: input schema: %w", t.Name, err)
+			return p, false, fmt.Errorf("model: tool %s: input schema: %w", t.Name, err)
 		}
 		tool := anthropic.ToolParam{Name: t.Name, InputSchema: schema}
 		if t.Description != "" {
@@ -180,7 +226,7 @@ func anthropicParams(req StepRequest) (anthropic.MessageNewParams, error) {
 	default:
 		p.ToolChoice = anthropic.ToolChoiceUnionParam{OfAuto: &anthropic.ToolChoiceAutoParam{}}
 	}
-	return p, nil
+	return p, replayed, nil
 }
 
 // anthropicEffort is e as the Messages API spells it, whose levels run from
@@ -212,6 +258,45 @@ func anthropicBlocks(m Message) []anthropic.ContentBlockParamUnion {
 			input = json.RawMessage(`{}`)
 		}
 		blocks = append(blocks, anthropic.NewToolUseBlock(c.ID, input, c.Name))
+	}
+	return blocks
+}
+
+// anthropicReplay is m's turn as provider returned it, block by block, or nil
+// when it goes as m's text and calls instead. The API refuses thinking that is
+// edited or out of its place, and on the newest models thinking whose earlier
+// messages changed, so the turn goes back whole. The blocks that it forwards
+// are only the kinds that a turn returns, since a runner sends them. They must
+// add up to m's text and calls, which the loop can change in the meantime. A
+// turn of thinking alone adds up to nothing, and m's text only stands in for
+// it. The API takes such a turn when a user message follows. Empty text is
+// dropped as anthropicBlocks drops it.
+func anthropicReplay(m Message, provider string) []anthropic.ContentBlockParamUnion {
+	var blocks []anthropic.ContentBlockParamUnion
+	var text strings.Builder
+	var calls []string
+	for _, raw := range m.outputOf(provider) {
+		var b anthropic.ContentBlockUnion
+		if err := json.Unmarshal(raw, &b); err != nil {
+			return nil
+		}
+		switch b.Type {
+		case thinkingBlock, redactedThinkingBlock:
+		case textBlock:
+			if b.Text == "" {
+				continue
+			}
+			text.WriteString(b.Text)
+		case "tool_use":
+			calls = append(calls, b.ID)
+		default:
+			return nil
+		}
+		blocks = append(blocks, b.ToParam())
+	}
+	thinkingAlone := text.Len() == 0 && len(calls) == 0 && len(m.ToolCalls) == 0
+	if !thinkingAlone && !m.holds(text.String(), calls) {
+		return nil
 	}
 	return blocks
 }

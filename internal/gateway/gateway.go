@@ -232,13 +232,13 @@ func stepBudget(own time.Duration, h string) (time.Duration, error) {
 }
 
 // promptEstimate is a step's prompt at four characters a token of its
-// request. It leaves out replayed ChatGPT output: that output repeats its
-// turn's text and calls, and its encrypted reasoning is no measure of tokens.
+// request. It leaves out replayed provider output: that output can repeat its
+// turn's text and calls, and encrypted reasoning is no measure of tokens.
 func promptEstimate(body []byte, req model.StepRequest) int64 {
 	size := len(body)
 	for _, m := range req.Messages {
-		if m.ChatGPTOutput != nil {
-			for _, item := range m.ChatGPTOutput.Items {
+		if m.ProviderOutput != nil {
+			for _, item := range m.ProviderOutput.Items {
 				size -= len(item)
 			}
 		}

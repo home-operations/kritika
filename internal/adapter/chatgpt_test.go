@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -13,6 +14,7 @@ import (
 
 	"github.com/home-operations/kritika/internal/chatgpt"
 	"github.com/home-operations/kritika/internal/configfile"
+	"github.com/home-operations/kritika/internal/configfile/configfiletest"
 	"github.com/home-operations/kritika/internal/model"
 	"github.com/home-operations/kritika/internal/store"
 	"github.com/home-operations/kritika/internal/tuning"
@@ -204,7 +206,7 @@ func TestPlanTokensObserveOffThePath(t *testing.T) {
 	}
 }
 
-func TestChatGPTStepperSessionKeys(t *testing.T) {
+func TestChatGPTStepperProviderIDs(t *testing.T) {
 	f := &configfile.File{
 		Providers: map[string]configfile.Provider{"plan": {Type: configfile.ProviderChatGPT}},
 	}
@@ -220,6 +222,37 @@ func TestChatGPTStepperSessionKeys(t *testing.T) {
 			}
 			if _, err := s.Step(t.Context(), model.StepRequest{Model: "m"}); !errors.Is(err, chatgpt.ErrSignedOut) || sessions.key != tt.key {
 				t.Fatalf("Step = %v, key %q, want %q", err, sessions.key, tt.key)
+			}
+		})
+	}
+}
+
+// TestStepperTagsReasoning: a turn's reasoning names its provider by ID, so
+// accounts' providers of one name never get each other's.
+func TestStepperTagsReasoning(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"choices":[{"message":{"role":"assistant","content":"ok","reasoning_content":"hm"},"finish_reason":"stop"}],` +
+			`"content":[{"type":"thinking","thinking":"","signature":"sig"},{"type":"text","text":"ok"}],"usage":{}}`))
+	}))
+	t.Cleanup(srv.Close)
+	t.Setenv("ADAPTER_TEST_KEY", "k")
+	for _, typ := range []configfile.ProviderType{configfile.ProviderOpenRouter, configfile.ProviderOpenAI, configfile.ProviderOpenCode, configfile.ProviderAnthropic} {
+		t.Run(string(typ), func(t *testing.T) {
+			provider := fmt.Sprintf("{ type: %s, baseUrl: %q, apiKey: { env: ADAPTER_TEST_KEY } }", typ, srv.URL)
+			f := configfiletest.Load(t, "providers: { shared: "+provider+" }\nreview: { model: shared/m }\n"+
+				"accounts: { acme: { providers: { own: "+provider+" } } }\n"+
+				"apps: { bot: { accounts: [acme], clientId: Iv1.test, privateKey: { env: ADAPTER_TEST_KEY }, webhookSecret: { env: ADAPTER_TEST_KEY } } }\n")
+			steppers := &Steppers{Build: BuildStepper}
+			for name, id := range map[string]string{"shared": "shared", "own": "github/acme/own"} {
+				s, err := steppers.Stepper(f, &f.Accounts[0], name)
+				if err != nil {
+					t.Fatal(err)
+				}
+				resp, err := s.Step(t.Context(), model.StepRequest{Model: "m", Messages: []model.Message{{Role: model.RoleUser, Text: "hi"}}})
+				if err != nil || resp.ProviderOutput == nil || resp.ProviderOutput.Provider != id {
+					t.Fatalf("%s: Step = %+v, %v; want output of provider %q", name, resp.ProviderOutput, err, id)
+				}
 			}
 		})
 	}
@@ -247,8 +280,8 @@ func TestChatGPTStepperTagsOutput(t *testing.T) {
 				t.Fatal(err)
 			}
 			resp, err := s.Step(t.Context(), model.StepRequest{Model: "m"})
-			if err != nil || resp.ChatGPTOutput == nil || resp.ChatGPTOutput.Provider != tt.key {
-				t.Fatalf("Step = %+v, %v; want output of provider %q", resp.ChatGPTOutput, err, tt.key)
+			if err != nil || resp.ProviderOutput == nil || resp.ProviderOutput.Provider != tt.key {
+				t.Fatalf("Step = %+v, %v; want output of provider %q", resp.ProviderOutput, err, tt.key)
 			}
 		})
 	}

@@ -40,17 +40,17 @@ type chatMessage struct {
 	Content    json.RawMessage `json:"content"`
 	ToolCalls  []chatToolCall  `json:"tool_calls"`
 	ToolCallID string          `json:"tool_call_id"`
-	chatGPTCarry
+	outputCarry
 }
 
-// chatGPTOutputField carries a turn's ChatGPT output between kritika's
+// providerOutputField carries a turn's ProviderOutput between kritika's
 // model gateway and its runners, on the response and on the assistant
 // message that later repeats it.
-const chatGPTOutputField = "kritika_chatgpt_output"
+const providerOutputField = "kritika_provider_output"
 
-// chatGPTCarry reads chatGPTOutputField.
-type chatGPTCarry struct {
-	ChatGPTOutput *ChatGPTOutput `json:"kritika_chatgpt_output,omitempty"`
+// outputCarry reads providerOutputField.
+type outputCarry struct {
+	ProviderOutput *ProviderOutput `json:"kritika_provider_output,omitempty"`
 }
 
 type chatToolCall struct {
@@ -106,7 +106,7 @@ func DecodeChatRequest(body []byte) (StepRequest, error) {
 			}
 			req.Messages = append(req.Messages, Message{Role: RoleUser, ToolResults: []ToolResult{result}})
 		case "assistant":
-			msg := Message{Role: RoleAssistant, Text: text, ChatGPTOutput: m.ChatGPTOutput}
+			msg := Message{Role: RoleAssistant, Text: text, ProviderOutput: m.ProviderOutput}
 			for _, c := range m.ToolCalls {
 				msg.ToolCalls = append(msg.ToolCalls, ToolCall{ID: c.ID, Name: c.Function.Name, Input: json.RawMessage(c.Function.Arguments)})
 			}
@@ -226,8 +226,8 @@ func EncodeChatResponse(id string, resp StepResponse) ([]byte, error) {
 	if resp.Upstream != "" {
 		out["provider"] = resp.Upstream
 	}
-	if resp.ChatGPTOutput != nil {
-		out[chatGPTOutputField] = resp.ChatGPTOutput
+	if resp.ProviderOutput != nil {
+		out[providerOutputField] = resp.ProviderOutput
 	}
 	return json.Marshal(out)
 }

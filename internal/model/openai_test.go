@@ -463,7 +463,9 @@ func TestStalledProviderTimesOut(t *testing.T) {
 		},
 	}
 	for _, pt := range []ProviderType{ProviderOpenAI, ProviderOpenRouter, ProviderOpenCode, ProviderAnthropic} {
-		steppers[string(pt)] = func() (Stepper, error) { return NewStepper(pt, srv.URL, "k", nil, Pricing{}, 50*time.Millisecond, nil) }
+		steppers[string(pt)] = func() (Stepper, error) {
+			return NewStepper(pt, "", srv.URL, "k", nil, Pricing{}, 50*time.Millisecond, nil)
+		}
 	}
 	for name, build := range steppers {
 		t.Run(name, func(t *testing.T) {

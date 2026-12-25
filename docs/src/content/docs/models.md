@@ -502,11 +502,13 @@ account's in-flight requests, with this request, exceed its balance.
   most 30 seconds. It waits out a longer `Retry-After` the provider sends,
   up to a minute.
 - It never retries a refusal of the request itself, such as a prompt over
-  the model's input limit, or a spent budget.
+  the model's input limit, or a spent budget. The one exception is a
+  conversation with the model's [reasoning](#reasoning-between-steps), which
+  kritika can send once more after a 400 or a 422.
 - A request that the provider does not answer in its [`timeout`](#timeouts)
   counts as a timeout.
 - The provider's client sends nothing again on its own, so `retries` is
-  every attempt a step gets.
+  every other attempt a step gets.
 - A step's attempts, the waits between them and its [fallback](#fallback)
   share the step's budget, so long timeouts end the retries early. With a
   fallback on another provider, the review model's attempts get at most
@@ -632,6 +634,35 @@ Both are set in the configuration file. In Helm, use
 `config.review.effort` and `config.confidence.effort`. The dashboard's
 repository page shows each repository's effective levels beside its
 models.
+
+### Reasoning between steps
+
+A review is one conversation of many steps: the model calls a tool, reads
+the result and goes on. When a provider returns the model's reasoning with
+a step, kritika sends that reasoning back on each later step. So the model
+goes on from what it worked out, not only from the calls it made. Follow-ups
+work the same way, and so does a re-review that carries on the last review's
+conversation.
+
+| Type                               | What goes back with an earlier step                                                         |
+| ---------------------------------- | ------------------------------------------------------------------------------------------- |
+| `anthropic`                        | every content block as it came, the thinking blocks included                                |
+| `openrouter`, `openai`, `opencode` | `reasoning_content`, `reasoning` and `reasoning_details`, those of them that the answer had |
+| `chatgpt`                          | every output item as it came, the encrypted reasoning included                              |
+
+Reasoning goes back only to the provider that returned it. A fallback on
+another provider gets each earlier step as its text and tool calls.
+
+If a provider refuses a request that holds reasoning, kritika sends the
+request once more without it. A `chatgpt` provider says when the reasoning is
+the cause. Other providers do not, so kritika does this after each 400 and 422
+from them. DeepSeek also refuses a conversation in which no step has
+`reasoning_content`, for example when it takes over as the fallback. kritika
+then sends the request once more with that field empty.
+
+The provider counts the reasoning that it reads as prompt tokens on each
+later step. Those tokens count in the run's token budget and in an account's
+`limits`.
 
 ## Agents that replace the default pass
 

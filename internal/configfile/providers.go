@@ -67,9 +67,9 @@ type Provider struct {
 	// step belongs to. The embedder sends none of them.
 	Headers map[string]ValueOrRef `yaml:"headers,omitempty"`
 
-	apiKey     Secret
-	headers    map[string]Secret
-	sessionKey string
+	apiKey  Secret
+	headers map[string]Secret
+	id      string
 }
 
 // APIKeyValue returns the resolved API key.
@@ -96,25 +96,26 @@ func (p Provider) HeaderSecrets() []string {
 	return out
 }
 
-// ChatGPTSessionKey identifies this provider's stored sign-in, assigned
-// when the file is parsed, so accounts with the same provider name stay
-// separate.
-func (p Provider) ChatGPTSessionKey() string { return p.sessionKey }
+// ID identifies this provider, assigned when the file is parsed, so accounts
+// with the same provider name stay separate. A chatgpt provider's sign-in is
+// stored under it, and a conversation names by it the provider whose reasoning
+// it holds.
+func (p Provider) ID() string { return p.id }
 
 // Provider is the model provider name refers to for account t: the account's
 // own when it declares one by that name, else the instance's. t can be nil.
-// A file not built by Parse gets its session keys here.
+// A file not built by Parse gets its providers' IDs here.
 func (f *File) Provider(t *Account, name string) (Provider, bool) {
 	if t != nil {
 		if p, ok := t.Providers[name]; ok {
-			p.sessionKey = chatGPTSessionKey(t, name)
+			p.id = providerID(t, name)
 			p.Concurrency = cmp.Or(p.Concurrency, tuning.Get().ConfigFile.DefaultAccountConcurrency)
 			p.Timeout = cmp.Or(p.Timeout, tuning.Get().Model.DefaultStepTimeout)
 			return p, true
 		}
 	}
 	p, ok := f.Providers[name]
-	p.sessionKey = chatGPTSessionKey(nil, name)
+	p.id = providerID(nil, name)
 	if ok {
 		p.Concurrency = cmp.Or(p.Concurrency, tuning.Get().ConfigFile.DefaultConcurrency)
 		p.Timeout = cmp.Or(p.Timeout, tuning.Get().Model.DefaultStepTimeout)
@@ -223,17 +224,17 @@ func (f *File) ChatGPTProviders(t *Account) map[string]Provider {
 	return out
 }
 
-// chatGPTSessionKey keeps the sign-ins of accounts' providers of one name
+// providerID keeps accounts' providers of one name
 // apart from each other and from the instance's.
-func chatGPTSessionKey(t *Account, name string) string {
+func providerID(t *Account, name string) string {
 	if t == nil {
 		return name
 	}
 	return t.Key() + "/" + name
 }
 
-func (p *Provider) resolve(where, sessionKey string, s *secrets) error {
-	p.sessionKey = sessionKey
+func (p *Provider) resolve(where, id string, s *secrets) error {
+	p.id = id
 	if p.Type == ProviderChatGPT {
 		if !p.APIKey.empty() {
 			return fmt.Errorf("configfile: %s.apiKey: a chatgpt provider uses a stored sign-in", where)

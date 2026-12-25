@@ -30,7 +30,7 @@ accounts:
 	if !ok {
 		t.Fatal("account's provider is missing")
 	}
-	key := provider.ChatGPTSessionKey()
+	key := provider.ID()
 	initial, err := e.st.PrepareChatGPTSession(ctx, key)
 	if err != nil {
 		t.Fatal(err)

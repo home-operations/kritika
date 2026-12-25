@@ -64,6 +64,9 @@ var errEncryptedContent = errors.New("model: chatgpt: replayed reasoning refused
 // in a namespace, not at the top level.
 const toolNamespace = "kritika"
 
+// reasoningItem is the output item that carries the model's reasoning.
+const reasoningItem = "reasoning"
+
 // messageItem is the output item that carries the model's text.
 const messageItem = "message"
 
@@ -162,7 +165,7 @@ func (c *ChatGPT) send(ctx context.Context, req StepRequest) (StepResponse, erro
 		return resp, err
 	})
 	if req.Once {
-		resp.ChatGPTOutput = nil
+		resp.ProviderOutput = nil
 	}
 	// A provider can echo its bearer token in an error or response. Dynamic
 	// credentials are absent from the configuration's transcript mask.
@@ -171,7 +174,7 @@ func (c *ChatGPT) send(ctx context.Context, req StepRequest) (StepResponse, erro
 	for i := range resp.ToolCalls {
 		resp.ToolCalls[i].Input = json.RawMessage(mask(string(resp.ToolCalls[i].Input)))
 	}
-	if out := resp.ChatGPTOutput; out != nil {
+	if out := resp.ProviderOutput; out != nil {
 		for i := range out.Items {
 			out.Items[i] = json.RawMessage(mask(string(out.Items[i])))
 		}
@@ -268,10 +271,10 @@ func (c *ChatGPT) response(r responses.Response, modelID string, done []response
 	}
 	out := StepResponse{Stop: StopEndTurn, Model: modelID}
 	if len(r.Output) > 0 {
-		out.ChatGPTOutput = &ChatGPTOutput{Provider: c.provider}
+		out.ProviderOutput = &ProviderOutput{Provider: c.provider}
 	}
 	for _, item := range r.Output {
-		out.ChatGPTOutput.Items = append(out.ChatGPTOutput.Items, json.RawMessage(item.RawJSON()))
+		out.ProviderOutput.Items = append(out.ProviderOutput.Items, json.RawMessage(item.RawJSON()))
 		switch item.Type {
 		case messageItem:
 			for _, part := range item.AsMessage().Content {
@@ -381,7 +384,7 @@ func chatGPTParams(req StepRequest, provider string) (responses.ResponseNewParam
 	for _, m := range req.Messages {
 		if replayable(m, provider) {
 			replayed = true
-			for _, item := range m.ChatGPTOutput.Items {
+			for _, item := range m.ProviderOutput.Items {
 				items = append(items, param.Override[responses.ResponseInputItemUnionParam](item))
 			}
 			continue
@@ -447,20 +450,20 @@ type chatGPTItem struct {
 // since a runner sends them. They must add up to m's text and calls, which
 // the loop can change in the meantime.
 func replayable(m Message, provider string) bool {
-	out := m.ChatGPTOutput
-	if m.Role != RoleAssistant || out == nil || provider == "" || out.Provider != provider || len(out.Items) == 0 {
+	items := m.outputOf(provider)
+	if len(items) == 0 {
 		return false
 	}
 	var text strings.Builder
 	var calls []string
 	var last string
-	for _, raw := range out.Items {
+	for _, raw := range items {
 		var item chatGPTItem
 		if err := json.Unmarshal(raw, &item); err != nil {
 			return false
 		}
 		switch item.Type {
-		case "reasoning":
+		case reasoningItem:
 			if item.EncryptedContent == "" {
 				return false
 			}
@@ -494,15 +497,7 @@ func replayable(m Message, provider string) bool {
 		}
 		last = item.Type
 	}
-	if last == "reasoning" || text.String() != m.Text || len(calls) != len(m.ToolCalls) {
-		return false
-	}
-	for i, call := range m.ToolCalls {
-		if calls[i] != call.ID {
-			return false
-		}
-	}
-	return true
+	return last != reasoningItem && m.holds(text.String(), calls)
 }
 
 // chatGPTItems maps one message to input items: tool results first, as
