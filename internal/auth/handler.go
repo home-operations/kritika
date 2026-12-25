@@ -118,10 +118,13 @@ type ProviderInfo struct {
 	Name        string                `json:"name"`
 	Type        configfile.SignInType `json:"type"`
 	DisplayName string                `json:"displayName"`
+	// Auto has the sign-in page leave for this provider by itself.
+	Auto bool `json:"auto,omitempty"`
 }
 
 // Providers lists the ways to sign in the current file configures: the
-// local admin's password form first, then OIDC and GitHub.
+// local admin's password form first, then OIDC and GitHub. An only provider
+// is Auto unless the file turns that off.
 func (h *Handler) Providers() []ProviderInfo {
 	auth := h.current.Get().Auth
 	out := []ProviderInfo{}
@@ -130,6 +133,9 @@ func (h *Handler) Providers() []ProviderInfo {
 	}
 	for _, s := range auth.SignIns() {
 		out = append(out, ProviderInfo{Name: string(s.Type()), Type: s.Type(), DisplayName: s.Label()})
+	}
+	if len(out) == 1 && out[0].Type != configfile.SignInLocal {
+		out[0].Auto = auth.AutoSignInOrDefault()
 	}
 	return out
 }

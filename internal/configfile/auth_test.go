@@ -9,6 +9,7 @@ import (
 
 const authMinimal = `auth:
   sessionTTL: 8h
+  autoSignIn: false
   admin:
     password: { env: TEST_ADMIN_PASSWORD }
   oidc:
@@ -56,6 +57,9 @@ func TestAuth(t *testing.T) {
 	}
 	if a.SessionTTLOrDefault() != 8*time.Hour || (&Auth{}).SessionTTLOrDefault() != 12*time.Hour {
 		t.Fatal("session ttl")
+	}
+	if a.AutoSignInOrDefault() || !(&Auth{}).AutoSignInOrDefault() {
+		t.Fatal("auto sign-in")
 	}
 	if !a.Configured() || (&Auth{}).Configured() {
 		t.Fatal("Configured")
