@@ -15,7 +15,7 @@
   "dependencies": {
     "@fontsource-variable/red-hat-mono": "^5.3.1",
     "@fontsource-variable/schibsted-grotesk": "^5.3.1",
-    "@tanstack/svelte-query": "^6.4.12"
+    "@tanstack/svelte-query": "^6.4.13"
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.14.1",
@@ -25,7 +25,7 @@
     "@sveltejs/ts-content-mapper": "^0.2.2",
     "@sveltejs/vite-plugin-svelte": "^7.4.0",
     "@tailwindcss/vite": "^4.3.5",
-    "@tanstack/svelte-query-devtools": "^6.4.12",
+    "@tanstack/svelte-query-devtools": "^6.4.13",
     "@typescript/native": "npm:typescript@^7.1.2",
     "bits-ui": "^2.24.3",
     "layerchart": "^2.17.1",
