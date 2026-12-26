@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.0.138](https://github.com/home-operations/kritika/compare/0.0.137...0.0.138) (2026-12-26)
+
+
+### Miscellaneous Chores
+
+* **go:** update module github.com/jdx/packslip/go (v1.12.2 → v1.13.0) ([#1802](https://github.com/home-operations/kritika/issues/1802)) ([f5ca20c](https://github.com/home-operations/kritika/commit/f5ca20c9f30f29d44de3d1c265b6502de20a8648))
+* **npm:** update tanstack-query monorepo (6.4.12 → 6.4.13) ([#1805](https://github.com/home-operations/kritika/issues/1805)) ([60e5088](https://github.com/home-operations/kritika/commit/60e508890d290bd80b6b29969d42d870d14eb68d))
+
 ## [0.0.137](https://github.com/home-operations/kritika/compare/0.0.136...0.0.137) (2026-12-25)
 
 
