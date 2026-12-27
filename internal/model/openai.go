@@ -36,7 +36,7 @@ var Version = "dev"
 
 func userAgent() string { return tuning.UserAgent(Version) }
 
-// OpenAIConfig configures an OpenAI chat-completions adapter.
+// OpenAIConfig configures an OpenAI adapter.
 type OpenAIConfig struct {
 	// Provider names the provider the adapter serves. The reasoning it
 	// returns with a turn goes back only to the same provider, on the
@@ -50,6 +50,8 @@ type OpenAIConfig struct {
 	Headers map[string]string
 	// HTTPClient can be nil.
 	HTTPClient *http.Client
+	// Responses selects the Responses API for an OpenAI API key.
+	Responses bool
 	// OpenRouter enables OpenRouter's extensions: server-side fallback
 	// through the models list, and usage accounting. It implies
 	// ReportsModel.
@@ -102,11 +104,11 @@ const RequestTimeoutHeader = "X-Kritika-Request-Timeout"
 // than the default one a step is for, whose models the gateway calls.
 const ReviewerHeader = "X-Kritika-Reviewer"
 
-// OpenAI is a Stepper over the chat completions API of OpenAI or any server
-// compatible with it.
+// OpenAI is a Stepper over OpenAI's Chat Completions or Responses API.
 type OpenAI struct {
 	client       openai.Client
 	provider     string
+	responses    bool
 	openRouter   bool
 	reportsModel bool
 	gateway      bool
@@ -176,7 +178,7 @@ func NewOpenAI(cfg OpenAIConfig) (*OpenAI, error) {
 		opts = append(opts, option.WithHeader(k, v))
 	}
 	return &OpenAI{
-		client: openai.NewClient(opts...), provider: cfg.Provider,
+		client: openai.NewClient(opts...), provider: cfg.Provider, responses: cfg.Responses,
 		openRouter: cfg.OpenRouter, reportsModel: cfg.OpenRouter || cfg.ReportsModel,
 		gateway: cfg.Gateway, openCode: cfg.OpenCode, sessionHeaders: session, pricing: cfg.Pricing, now: time.Now,
 	}, nil
@@ -198,11 +200,6 @@ func (o *OpenAI) Step(ctx context.Context, req StepRequest) (StepResponse, error
 	if err := checkRequest(req); err != nil {
 		return StepResponse{}, err
 	}
-	reasoning, replayed := replayedReasoning(req.Messages, o.provider, false)
-	params, err := o.params(req, reasoning)
-	if err != nil {
-		return StepResponse{}, err
-	}
 	var opts []option.RequestOption
 	if req.Session != "" {
 		if o.openCode {
@@ -211,6 +208,14 @@ func (o *OpenAI) Step(ctx context.Context, req StepRequest) (StepResponse, error
 		for k, v := range o.sessionHeaders {
 			opts = append(opts, option.WithHeader(k, strings.ReplaceAll(v, SessionPlaceholder, req.Session)))
 		}
+	}
+	if o.responses {
+		return o.stepResponses(ctx, req, opts)
+	}
+	reasoning, replayed := replayedReasoning(req.Messages, o.provider, false)
+	params, err := o.params(req, reasoning)
+	if err != nil {
+		return StepResponse{}, err
 	}
 	send := func(id, alias string, fallbacks []string) (StepResponse, error) {
 		resp, err := o.step(ctx, params, id, alias, fallbacks, opts...)
@@ -256,6 +261,12 @@ func (o *OpenAI) Step(ctx context.Context, req StepRequest) (StepResponse, error
 		}
 		return resp, nil
 	}
+	return o.eachModel(ctx, req, func(id, alias string) (StepResponse, error) {
+		return send(id, alias, nil)
+	})
+}
+
+func (o *OpenAI) eachModel(ctx context.Context, req StepRequest, send func(id, alias string) (StepResponse, error)) (StepResponse, error) {
 	return eachModel(ctx, req, func(id string) (StepResponse, error) {
 		var alias string
 		if !o.openCode {
@@ -264,7 +275,7 @@ func (o *OpenAI) Step(ctx context.Context, req StepRequest) (StepResponse, error
 				return StepResponse{}, err
 			}
 		}
-		return send(id, alias, nil)
+		return send(id, alias)
 	})
 }
 
@@ -313,10 +324,7 @@ func (o *OpenAI) step(
 	// it only prices the call, so a shape reportedCost cannot read must not
 	// fail the step.
 	var extra struct {
-		Provider string `json:"provider"`
-		Usage    struct {
-			Cost json.RawMessage `json:"cost"`
-		} `json:"usage"`
+		openAIUsageReport
 		outputCarry
 	}
 	if raw := cc.RawJSON(); raw != "" {
@@ -336,6 +344,14 @@ func (o *OpenAI) step(
 		out.CostUSD, out.Unpriced = o.price(out.Model, modelID, alias, fallbacks, out.Usage)
 	}
 	return out, nil
+}
+
+// openAIUsageReport holds gateway extensions to the OpenAI wire formats.
+type openAIUsageReport struct {
+	Provider string `json:"provider"`
+	Usage    struct {
+		Cost json.RawMessage `json:"cost"`
+	} `json:"usage"`
 }
 
 // openRouterFallback reports whether served, the model that OpenRouter says

@@ -78,6 +78,8 @@ func TestParseRejectsEntries(t *testing.T) {
 	apps := func(c ...string) string { return "apps:\n" + strings.Join(c, "") }
 	for _, tt := range []struct{ name, yaml, want string }{
 		{"an unknown key", "tenants: []\n", "field tenants not found"},
+		{"an unknown inference API", "providers:\n  p: { type: openai, api: response, apiKey: { env: TEST_KEY } }\n", "providers.p.api accepts only"},
+		{"Responses on a different provider type", "providers:\n  p: { type: chatgpt, api: responses }\n", "providers.p.api accepts only"},
 		{"apps as a list", "apps:\n  - { name: a, accounts: [x] }\n", "!!seq"},
 		{"a sealed reference", apps(strings.Replace(fileApp("a", "x"), "{ env: TEST_PRIVATE_KEY }", "{ sealed: abc }", 1)),
 			"field sealed not found"},

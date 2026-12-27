@@ -54,7 +54,16 @@ func (c *Steppers) Stepper(f *configfile.File, t *configfile.Account, name strin
 
 // BuildStepper constructs the adapter a provider's type selects.
 func BuildStepper(p configfile.Provider) (model.Stepper, error) {
-	s, err := model.NewStepper(p.Type, p.ID(), p.BaseURL, p.APIKeyValue().Value(), p.HeaderValues(), p.Pricing, p.Timeout, nil)
+	var s model.Stepper
+	var err error
+	if p.Type == configfile.ProviderOpenAI && p.API == configfile.ProviderAPIResponses {
+		s, err = model.NewOpenAI(model.OpenAIConfig{
+			Provider: p.ID(), BaseURL: p.BaseURL, APIKey: p.APIKeyValue().Value(), Headers: p.HeaderValues(),
+			Responses: true, Pricing: p.Pricing, RequestTimeout: p.Timeout,
+		})
+	} else {
+		s, err = model.NewStepper(p.Type, p.ID(), p.BaseURL, p.APIKeyValue().Value(), p.HeaderValues(), p.Pricing, p.Timeout, nil)
+	}
 	if err != nil {
 		return nil, fmt.Errorf("adapter: %w", err)
 	}
