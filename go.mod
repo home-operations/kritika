@@ -20,7 +20,7 @@ require (
 	github.com/google/uuid v1.6.0
 	github.com/gookit/validate/v2 v2.0.5
 	github.com/hashicorp/go-retryablehttp v0.7.8
-	github.com/jackc/pgx/v5 v5.14.0
+	github.com/jackc/pgx/v5 v5.14.1
 	github.com/jdx/packslip/go v1.13.0
 	github.com/klauspost/compress v1.21.0
 	github.com/knadh/koanf/providers/confmap v1.0.1
