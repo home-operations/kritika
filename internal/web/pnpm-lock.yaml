@@ -12,8 +12,8 @@ importers:
         specifier: ^6.0.0
         version: 6.0.0
       '@fontsource-variable/schibsted-grotesk':
-        specifier: ^6.0.0
-        version: 6.0.0
+        specifier: ^6.0.1
+        version: 6.0.1
       '@tanstack/svelte-query':
         specifier: ^6.4.14
         version: 6.4.14(svelte@5.63.0)
@@ -107,8 +107,8 @@ packages:
   '@fontsource-variable/red-hat-mono@6.0.0':
     resolution: {integrity: sha512-so5CRRnlUUfL3O5cnCDrE7Z1+wQ0j8tYoXbwCKBV49k7gP0bKmD5Dp5Dk1vWs2OYy5goFR87dTTWDN99og8fZQ==}
 
-  '@fontsource-variable/schibsted-grotesk@6.0.0':
-    resolution: {integrity: sha512-T95wOvhqQ7mWtPRVwMGatXC+76OEEqo3iYUDdftXa/GTsUo85ybDHL5MtzfmKxnEyFtU076nkB+ZKFWp53zYUw==}
+  '@fontsource-variable/schibsted-grotesk@6.0.1':
+    resolution: {integrity: sha512-zFRV+tYg8CNX9I22UvAG/RGOj+oeobfH2DeyVcyoDWvsiXXjpPx/hs0glx5LDWc3kAB99RvncrB5gG2yJfv+pw==}
 
   '@internationalized/date@3.12.4':
     resolution: {integrity: sha512-M1dEn4c1U1HsSlaVR8upZtSqvXrTkHDfv18H01uCSJyjVLDxnBR38v/fMxecmlwXKR4i9HeZcmgQAPE6A+aGJQ==}
@@ -1440,7 +1440,7 @@ snapshots:
 
   '@fontsource-variable/red-hat-mono@6.0.0': {}
 
-  '@fontsource-variable/schibsted-grotesk@6.0.0': {}
+  '@fontsource-variable/schibsted-grotesk@6.0.1': {}
 
   '@internationalized/date@3.12.4':
     dependencies:
