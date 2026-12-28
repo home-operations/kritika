@@ -1,5 +1,35 @@
 # Changelog
 
+## [0.0.138](https://github.com/home-operations/kritika/compare/0.0.137...0.0.138) (2026-12-28)
+
+
+### Features
+
+* **model:** support the Responses API for OpenAI API keys ([#1810](https://github.com/home-operations/kritika/issues/1810)) ([76fb13d](https://github.com/home-operations/kritika/commit/76fb13d7abc3bf43036158d750c2c7a480862b7b))
+
+
+### Bug Fixes
+
+* **model:** retry when the fallback's failure is temporary ([#1818](https://github.com/home-operations/kritika/issues/1818)) ([89671ee](https://github.com/home-operations/kritika/commit/89671eeb6ccb1c1752bc50b23a4a1cc1f1baacf5))
+
+
+### Miscellaneous Chores
+
+* **github-action:** update action jdx/mise-action (v5.6.2 → v5.7.0) ([#1809](https://github.com/home-operations/kritika/issues/1809)) ([0757db9](https://github.com/home-operations/kritika/commit/0757db9187d5576e9b682138912168ebeb410282))
+* **go:** update module github.com/bmatcuk/doublestar/v4 (v4.10.7 → v4.10.8) ([#1804](https://github.com/home-operations/kritika/issues/1804)) ([6b9c9bf](https://github.com/home-operations/kritika/commit/6b9c9bfa3a96b0d1c14de1156c514b27255bb31a))
+* **go:** update module github.com/bmatcuk/doublestar/v4 (v4.10.8 → v4.10.9) ([#1807](https://github.com/home-operations/kritika/issues/1807)) ([b0f1a77](https://github.com/home-operations/kritika/commit/b0f1a77502438d5af4c54df8d29a6676039afdd1))
+* **go:** update module github.com/jackc/pgx/v5 (v5.14.0 → v5.14.1) ([#1808](https://github.com/home-operations/kritika/issues/1808)) ([61e4ab8](https://github.com/home-operations/kritika/commit/61e4ab8eb77c41f18b79d2bbeb5967b0bb3b2b01))
+* **go:** update module github.com/jdx/packslip/go (v1.12.2 → v1.13.0) ([#1802](https://github.com/home-operations/kritika/issues/1802)) ([f5ca20c](https://github.com/home-operations/kritika/commit/f5ca20c9f30f29d44de3d1c265b6502de20a8648))
+* **go:** update module gitlab.com/gitlab-org/api/client-go/v3 (v3.72.0 → v3.73.0) ([#1812](https://github.com/home-operations/kritika/issues/1812)) ([427985b](https://github.com/home-operations/kritika/commit/427985bd88fd04719cc84ee87fb679272742ccbf))
+* **go:** update module gitlab.com/gitlab-org/api/client-go/v3 (v3.73.0 → v3.75.0) ([#1816](https://github.com/home-operations/kritika/issues/1816)) ([fe11393](https://github.com/home-operations/kritika/commit/fe1139324a7ebae36084eec0552ab82196f5ce22))
+* **mise:** update tool pnpm (12.30.1 → 12.31.0) ([#1813](https://github.com/home-operations/kritika/issues/1813)) ([06c05eb](https://github.com/home-operations/kritika/commit/06c05ebd7e939a7f8d7ffba431d988c08a28e7fd))
+* **npm:** update dependency @fontsource-variable/schibsted-grotesk (6.0.0 → 6.0.1) ([#1814](https://github.com/home-operations/kritika/issues/1814)) ([049834c](https://github.com/home-operations/kritika/commit/049834c78f82ff2edec2d6ac1b9c41a542a48912))
+* **npm:** update dependency layerchart (2.17.1 → 2.17.2) ([#1811](https://github.com/home-operations/kritika/issues/1811)) ([8521cbd](https://github.com/home-operations/kritika/commit/8521cbd6d8e16e79b12353255dd0601af79dfc8e))
+* **npm:** update fontsource monorepo to v6 ([#1806](https://github.com/home-operations/kritika/issues/1806)) ([7a6264b](https://github.com/home-operations/kritika/commit/7a6264b5d8c531a8805b9543e629ce380123e2ff))
+* **npm:** update tanstack-query monorepo (6.4.12 → 6.4.13) ([#1805](https://github.com/home-operations/kritika/issues/1805)) ([60e5088](https://github.com/home-operations/kritika/commit/60e508890d290bd80b6b29969d42d870d14eb68d))
+* **npm:** update tanstack-query monorepo (6.4.13 → 6.4.14) ([#1815](https://github.com/home-operations/kritika/issues/1815)) ([bdbefa6](https://github.com/home-operations/kritika/commit/bdbefa6964470025f65c0887fef26a9e491b7671))
+* **npm:** update tanstack-query monorepo (6.4.14 → 6.4.15) ([#1817](https://github.com/home-operations/kritika/issues/1817)) ([a9b00e5](https://github.com/home-operations/kritika/commit/a9b00e5e823f927812a6753c9914d6f391887e03))
+
 ## [0.0.137](https://github.com/home-operations/kritika/compare/0.0.136...0.0.137) (2026-12-25)
 
 
