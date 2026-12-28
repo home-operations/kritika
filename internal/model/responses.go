@@ -37,13 +37,9 @@ func responseFailed(e responses.ResponseError) error {
 	}
 }
 
-// responseParams configures stateless Responses requests. A final step has no
-// reasoning for a later step to read back.
+// responseParams configures stateless Responses requests.
 func responseParams(req StepRequest) responses.ResponseNewParams {
 	p := responses.ResponseNewParams{Store: openai.Bool(false)}
-	if !req.Once {
-		p.Include = []responses.ResponseIncludable{responses.ResponseIncludableReasoningEncryptedContent}
-	}
 	if req.System != "" {
 		p.Instructions = openai.String(req.System)
 	}

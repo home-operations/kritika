@@ -134,7 +134,6 @@ func checkResponsesToolRequest(t *testing.T, body map[string]any) {
 		"prompt_cache_key": "review-7",
 		"max_output_tokens": 512,
 		"model": "gpt-6.2-sol",
-		"include": ["reasoning.encrypted_content"],
 		"reasoning": {"effort":"medium"},
 		"tool_choice": {"type":"function","name":"read"},
 		"tools": [{
@@ -148,6 +147,9 @@ func checkResponsesToolRequest(t *testing.T, body map[string]any) {
 		if !reflect.DeepEqual(body[key], expected) {
 			t.Errorf("request %s = %#v, want %#v", key, body[key], expected)
 		}
+	}
+	if _, ok := body["include"]; ok {
+		t.Errorf("request include = %#v, which a model that does not reason refuses", body["include"])
 	}
 	if field(body, "input", 0, "role") != "user" || field(body, "input", 0, "content") != "check the file" {
 		t.Errorf("request input = %#v", body["input"])

@@ -36,7 +36,7 @@ Everything else is optional:
 | ------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
 | `type`        | `openrouter`, `openai`, `anthropic`, `opencode` or `chatgpt`                                                                                  |
 | `apiKey`      | its key, required except for `chatgpt`, which uses a stored sign-in                                                                           |
-| `api`         | `responses` to use the Responses API for an [OpenAI provider](#openai). Omit it for Chat Completions.                                              |
+| `api`         | `responses` to use the Responses API for an [OpenAI provider](#openai). Omit it for Chat Completions.                                         |
 | `baseUrl`     | its API's URL, the type's default unless set                                                                                                  |
 | `pricing`     | the prices of a provider that reports no cost, keyed by model id or [floating alias](#floating-model-aliases) ([local models](#local-models)) |
 | `retries`     | how many more times a failed model step is tried, from 0 to 5, and 0 unless set ([retries](#retries))                                         |
@@ -631,12 +631,12 @@ confidence:
 
 Each provider type gets the level in its own form:
 
-| Type                 | Sent as                | Notes                                                                                               |
-| -------------------- | ---------------------- | --------------------------------------------------------------------------------------------------- |
-| `openrouter`         | `reasoning.effort`     | OpenRouter maps a level a model lacks to the nearest it takes, for each model in the request's list |
-| `openai` using Chat Completions, `opencode` | `reasoning_effort`     | a model that takes no reasoning effort refuses the request. Leave its effort unset       |
-| `openai` using Responses, `chatgpt`         | `reasoning.effort`     | the model must support the chosen level                                                  |
-| `anthropic`          | `output_config.effort` | the Messages API runs from `low` to `max`, so `none` and `minimal` go out as `low`. Unset as above  |
+| Type                                        | Sent as                | Notes                                                                                               |
+| ------------------------------------------- | ---------------------- | --------------------------------------------------------------------------------------------------- |
+| `openrouter`                                | `reasoning.effort`     | OpenRouter maps a level a model lacks to the nearest it takes, for each model in the request's list |
+| `openai` using Chat Completions, `opencode` | `reasoning_effort`     | a model that takes no reasoning effort refuses the request. Leave its effort unset                  |
+| `openai` using Responses, `chatgpt`         | `reasoning.effort`     | the model must support the chosen level                                                             |
+| `anthropic`                                 | `output_config.effort` | the Messages API runs from `low` to `max`, so `none` and `minimal` go out as `low`. Unset as above  |
 
 Both are set in the configuration file. In Helm, use
 `config.review.effort` and `config.confidence.effort`. The dashboard's
@@ -652,11 +652,11 @@ goes on from what it worked out, not only from the calls it made. Follow-ups
 work the same way, and so does a re-review that carries on the last review's
 conversation.
 
-| Type                               | What goes back with an earlier step                                                         |
-| ---------------------------------- | ------------------------------------------------------------------------------------------- |
-| `anthropic`                        | every content block as it came, the thinking blocks included                                |
+| Type                                                      | What goes back with an earlier step                                                         |
+| --------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
+| `anthropic`                                               | every content block as it came, the thinking blocks included                                |
 | `openrouter`, `openai` using Chat Completions, `opencode` | `reasoning_content`, `reasoning` and `reasoning_details`, those of them that the answer had |
-| `openai` using Responses, `chatgpt` | every output item as it came, the encrypted reasoning included                              |
+| `openai` using Responses, `chatgpt`                       | every output item as it came, the encrypted reasoning included                              |
 
 Reasoning goes back only to the provider that returned it. A fallback on
 another provider gets each earlier step as its text and tool calls.

@@ -325,6 +325,9 @@ func (c *ChatGPT) pausedError() error {
 // that no later step reads back has no reasoning to carry.
 func chatGPTParams(req StepRequest, provider string) (responses.ResponseNewParams, bool, error) {
 	p := responseParams(req)
+	if !req.Once {
+		p.Include = []responses.ResponseIncludable{responses.ResponseIncludableReasoningEncryptedContent}
+	}
 	var replayed bool
 	p.Input, replayed = responseInput(req.Messages, provider, toolNamespace)
 	if len(req.Tools) == 0 {

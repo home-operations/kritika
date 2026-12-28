@@ -12,6 +12,9 @@ import (
 	"github.com/openai/openai-go/v4/responses"
 )
 
+// stepResponses does not ask for encrypted reasoning. OpenAI returns it by
+// default with an unstored response, and refuses a request that includes it
+// for a model that does not reason.
 func (o *OpenAI) stepResponses(ctx context.Context, req StepRequest, opts []option.RequestOption) (StepResponse, error) {
 	p := responseParams(req)
 	var replayed bool
