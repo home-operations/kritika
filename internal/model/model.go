@@ -427,6 +427,10 @@ func Transient(err error) bool {
 	if err == nil || errors.Is(err, ErrBudget) {
 		return false
 	}
+	if e, ok := errors.AsType[*modelErrors](err); ok {
+		// Another attempt starts over with the first model.
+		return slices.ContainsFunc(e.errs, Transient)
+	}
 	if errors.Is(err, ErrUnavailable) {
 		return true
 	}
@@ -471,9 +475,46 @@ func ShouldRetry(err error) (retry, set bool) {
 	return false, false
 }
 
+// modelErrors is a step that failed on every model it was tried on, with each
+// model's failure in order.
+type modelErrors struct{ errs []error }
+
+func (e *modelErrors) Error() string { return errors.Join(e.errs...).Error() }
+
+func (e *modelErrors) Unwrap() []error { return e.errs }
+
+// deciding is the failure in err whose headers say whether and when to try
+// the step again. One that is worth another attempt goes before those that
+// are not, and one that the provider answered before a failed connection,
+// which has no headers. Then comes a transient failure that its provider says
+// not to retry, whose header must not be lost behind another model's refusal.
+func deciding(err error) error {
+	e, ok := errors.AsType[*modelErrors](err)
+	if !ok {
+		return err
+	}
+	retryable := func(failure error) bool {
+		if retry, set := ShouldRetry(failure); set {
+			return retry
+		}
+		return Transient(failure)
+	}
+	answered := func(failure error) bool {
+		status, _ := providerResponse(failure)
+		return status != 0 && retryable(failure)
+	}
+	for _, decides := range []func(error) bool{answered, retryable, Transient} {
+		if i := slices.IndexFunc(e.errs, decides); i >= 0 {
+			return e.errs[i]
+		}
+	}
+	return err
+}
+
 // providerResponse is the status and the response of the provider's error
-// in err, zero and nil when it holds none.
+// that decides in err, zero and nil when it holds none.
 func providerResponse(err error) (int, *http.Response) {
+	err = deciding(err)
 	if e, ok := errors.AsType[*openai.Error](err); ok {
 		return e.StatusCode, e.Response
 	}
@@ -499,5 +540,5 @@ func eachModel(ctx context.Context, req StepRequest, step func(modelID string) (
 			break
 		}
 	}
-	return StepResponse{}, errors.Join(errs...)
+	return StepResponse{}, &modelErrors{errs: errs}
 }

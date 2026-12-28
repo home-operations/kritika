@@ -507,6 +507,9 @@ account's in-flight requests, with this request, exceed its balance.
   kritika can send once more after a 400 or a 422.
 - A request that the provider does not answer in its [`timeout`](#timeouts)
   counts as a timeout.
+- When a step fails on the model and on a [fallback](#fallback) of the same
+  provider, one failure that another attempt can get past is enough for a
+  retry.
 - The provider's client sends nothing again on its own, so `retries` is
   every other attempt a step gets.
 - A step's attempts, the waits between them and its [fallback](#fallback)
