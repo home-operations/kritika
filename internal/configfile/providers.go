@@ -22,6 +22,9 @@ import (
 // file can live in git.
 type Provider struct {
 	Type ProviderType `yaml:"type"`
+	// API selects the inference endpoint for an openai provider. Empty uses
+	// Chat Completions.
+	API string `yaml:"api,omitempty"`
 	// BaseURL overrides the type's default endpoint.
 	BaseURL string    `yaml:"baseUrl,omitempty"`
 	APIKey  SecretRef `yaml:"apiKey"`
@@ -71,6 +74,9 @@ type Provider struct {
 	headers map[string]Secret
 	id      string
 }
+
+// ProviderAPIResponses selects the Responses API for an openai provider.
+const ProviderAPIResponses = "responses"
 
 // APIKeyValue returns the resolved API key.
 func (p Provider) APIKeyValue() Secret { return p.apiKey }
@@ -311,6 +317,10 @@ func (p Provider) validate(where string) error {
 	if !p.Type.Valid() {
 		return fmt.Errorf("configfile: %s.type must be %s, %s, %s, %s or %s, got %q",
 			where, ProviderOpenRouter, ProviderOpenAI, ProviderAnthropic, ProviderOpenCode, ProviderChatGPT, p.Type)
+	}
+	if p.API != "" && (p.Type != ProviderOpenAI || p.API != ProviderAPIResponses) {
+		return fmt.Errorf("configfile: %s.api accepts only %q for an openai provider, got %q with type %q",
+			where, ProviderAPIResponses, p.API, p.Type)
 	}
 	if p.BaseURL != "" {
 		if u, err := url.Parse(p.BaseURL); err != nil || u.Scheme == "" || u.Host == "" {

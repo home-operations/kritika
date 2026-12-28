@@ -14,9 +14,7 @@ import (
 
 	"github.com/openai/openai-go/v4"
 	"github.com/openai/openai-go/v4/option"
-	"github.com/openai/openai-go/v4/packages/param"
 	"github.com/openai/openai-go/v4/responses"
-	"github.com/openai/openai-go/v4/shared"
 
 	"github.com/home-operations/kritika/internal/chatgpt"
 	"github.com/home-operations/kritika/internal/tuning"
@@ -42,8 +40,8 @@ var ErrPlanLimit = errors.New("model: chatgpt: the plan's usage limit is reached
 
 // ErrUnavailable is a provider that failed to serve a request for a passing
 // reason of its own. It is the ChatGPT route that failed to read the plan's
-// usage. It is also a response that failed on a server error or a rate
-// limit after its stream opened. Transient.
+// usage. It is also a Responses API result that failed on a server error or
+// a rate limit. Transient.
 var ErrUnavailable = errors.New("model: provider unavailable")
 
 // Error codes of the ChatGPT plan route.
@@ -51,27 +49,11 @@ const (
 	planLimitCode           = "subscription_sharing_usage_limit_exceeded"
 	planUnavailableCode     = "subscription_sharing_usage_unavailable"
 	planUserUnavailableCode = "subscription_sharing_user_unavailable"
-	// encryptedContentCode refuses encrypted reasoning the route cannot
-	// read back.
-	encryptedContentCode = "invalid_encrypted_content"
 )
-
-// errEncryptedContent is a step the route refused for its replayed
-// reasoning.
-var errEncryptedContent = errors.New("model: chatgpt: replayed reasoning refused")
 
 // toolNamespace groups kritika's tools: the route takes function tools
 // in a namespace, not at the top level.
 const toolNamespace = "kritika"
-
-// reasoningItem is the output item that carries the model's reasoning.
-const reasoningItem = "reasoning"
-
-// messageItem is the output item that carries the model's text.
-const messageItem = "message"
-
-// functionCallItem is the output item that carries one of its calls.
-const functionCallItem = "function_call"
 
 // ChatGPTConfig configures a ChatGPT plan adapter.
 type ChatGPTConfig struct {
@@ -156,10 +138,8 @@ func (c *ChatGPT) send(ctx context.Context, req StepRequest) (StepResponse, erro
 			// The route refuses reasoning that it can no longer read, for
 			// example after its keys rotate. The step goes again with every
 			// turn as its text and calls.
-			plain, _, perr := chatGPTParams(req, "")
-			if perr != nil {
-				return resp, err
-			}
+			plain := params
+			plain.Input, _ = responseInput(req.Messages, "", toolNamespace)
 			return c.step(ctx, plain, id, token)
 		}
 		return resp, err
@@ -269,29 +249,7 @@ func (c *ChatGPT) response(r responses.Response, modelID string, done []response
 	if len(done) > 0 {
 		r.Output = done
 	}
-	out := StepResponse{Stop: StopEndTurn, Model: modelID}
-	if len(r.Output) > 0 {
-		out.ProviderOutput = &ProviderOutput{Provider: c.provider}
-	}
-	for _, item := range r.Output {
-		out.ProviderOutput.Items = append(out.ProviderOutput.Items, json.RawMessage(item.RawJSON()))
-		switch item.Type {
-		case messageItem:
-			for _, part := range item.AsMessage().Content {
-				out.Text += part.Text + part.Refusal
-			}
-		case functionCallItem:
-			call := item.AsFunctionCall()
-			out.ToolCalls = append(out.ToolCalls, ToolCall{ID: call.CallID, Name: call.Name, Input: json.RawMessage(cmp.Or(call.Arguments, "{}"))})
-		}
-	}
-	if len(out.ToolCalls) > 0 {
-		out.Stop = StopToolUse
-	}
-	u := r.Usage
-	cached := u.InputTokensDetails.CachedTokens
-	out.Usage = Usage{Input: max(u.InputTokens-cached, 0), CacheRead: cached, Output: u.OutputTokens}
-	return out
+	return responseOutput(r.Output, r.Usage, modelID, c.provider)
 }
 
 // failed classifies a response.failed, which the route can send after the
@@ -301,13 +259,10 @@ func (c *ChatGPT) failed(e responses.ResponseError) error {
 	case planLimitCode:
 		c.pause()
 		return fmt.Errorf("%w: %s", ErrPlanLimit, e.Message)
-	case planUnavailableCode, planUserUnavailableCode,
-		string(responses.ResponseErrorCodeServerError), string(responses.ResponseErrorCodeRateLimitExceeded):
+	case planUnavailableCode, planUserUnavailableCode:
 		return fmt.Errorf("%w: %s: %s", ErrUnavailable, code, e.Message)
-	case encryptedContentCode:
-		return fmt.Errorf("%w: %s", errEncryptedContent, e.Message)
 	default:
-		return fmt.Errorf("response failed: %s: %s", code, e.Message)
+		return responseFailed(e)
 	}
 }
 
@@ -369,32 +324,12 @@ func (c *ChatGPT) pausedError() error {
 // cache, since every step resends the whole conversation unstored. A step
 // that no later step reads back has no reasoning to carry.
 func chatGPTParams(req StepRequest, provider string) (responses.ResponseNewParams, bool, error) {
-	p := responses.ResponseNewParams{Store: openai.Bool(false)}
+	p := responseParams(req)
 	if !req.Once {
 		p.Include = []responses.ResponseIncludable{responses.ResponseIncludableReasoningEncryptedContent}
 	}
-	if req.System != "" {
-		p.Instructions = openai.String(req.System)
-	}
-	if req.Session != "" {
-		p.PromptCacheKey = openai.String(req.Session)
-	}
-	items := make(responses.ResponseInputParam, 0, len(req.Messages))
-	replayed := false
-	for _, m := range req.Messages {
-		if replayable(m, provider) {
-			replayed = true
-			for _, item := range m.ProviderOutput.Items {
-				items = append(items, param.Override[responses.ResponseInputItemUnionParam](item))
-			}
-			continue
-		}
-		items = append(items, chatGPTItems(m)...)
-	}
-	p.Input = responses.ResponseNewParamsInputUnion{OfInputItemList: items}
-	if req.Effort != "" {
-		p.Reasoning = shared.ReasoningParam{Effort: shared.ReasoningEffort(req.Effort)}
-	}
+	var replayed bool
+	p.Input, replayed = responseInput(req.Messages, provider, toolNamespace)
 	if len(req.Tools) == 0 {
 		return p, replayed, nil
 	}
@@ -414,115 +349,6 @@ func chatGPTParams(req StepRequest, provider string) (responses.ResponseNewParam
 		ns.Tools = append(ns.Tools, responses.NamespaceToolToolUnionParam{OfFunction: &fn})
 	}
 	p.Tools = []responses.ToolUnionParam{{OfNamespace: &ns}}
-	switch req.ToolChoice.Mode {
-	case ToolChoiceRequired:
-		p.ToolChoice.OfToolChoiceMode = openai.Opt(responses.ToolChoiceOptionsRequired)
-	case ToolChoiceTool:
-		p.ToolChoice.OfFunctionTool = &responses.ToolChoiceFunctionParam{Name: req.ToolChoice.Name}
-	default:
-		p.ToolChoice.OfToolChoiceMode = openai.Opt(responses.ToolChoiceOptionsAuto)
-	}
+	p.ToolChoice = responseToolChoice(req.ToolChoice)
 	return p, replayed, nil
-}
-
-// chatGPTItem is what replayable reads of an output item.
-type chatGPTItem struct {
-	Type             string `json:"type"`
-	Role             string `json:"role"`
-	CallID           string `json:"call_id"`
-	Namespace        string `json:"namespace"`
-	EncryptedContent string `json:"encrypted_content"`
-	Content          []struct {
-		Type    string `json:"type"`
-		Text    string `json:"text"`
-		Refusal string `json:"refusal"`
-	} `json:"content"`
-	Summary []struct {
-		Type string `json:"type"`
-	} `json:"summary"`
-}
-
-// replayable reports whether m's output can go back to provider as it came,
-// rather than as m's text and calls. The route refuses reasoning that it
-// cannot read, which is any reasoning without its encrypted content or from
-// another account. It also refuses reasoning that leads to no item. The items
-// that it forwards are only the kinds that a turn returns, with text alone,
-// since a runner sends them. They must add up to m's text and calls, which
-// the loop can change in the meantime.
-func replayable(m Message, provider string) bool {
-	items := m.outputOf(provider)
-	if len(items) == 0 {
-		return false
-	}
-	var text strings.Builder
-	var calls []string
-	var last string
-	for _, raw := range items {
-		var item chatGPTItem
-		if err := json.Unmarshal(raw, &item); err != nil {
-			return false
-		}
-		switch item.Type {
-		case reasoningItem:
-			if item.EncryptedContent == "" {
-				return false
-			}
-			for _, part := range item.Summary {
-				if part.Type != "summary_text" {
-					return false
-				}
-			}
-			for _, part := range item.Content {
-				if part.Type != "reasoning_text" {
-					return false
-				}
-			}
-		case messageItem:
-			if item.Role != string(RoleAssistant) {
-				return false
-			}
-			for _, part := range item.Content {
-				if part.Type != "output_text" && part.Type != "refusal" {
-					return false
-				}
-				text.WriteString(part.Text + part.Refusal)
-			}
-		case functionCallItem:
-			if item.Namespace != "" && item.Namespace != toolNamespace {
-				return false
-			}
-			calls = append(calls, item.CallID)
-		default:
-			return false
-		}
-		last = item.Type
-	}
-	return last != reasoningItem && m.holds(text.String(), calls)
-}
-
-// chatGPTItems maps one message to input items: tool results first, as
-// function call outputs, then the text, then an assistant's calls, in the
-// namespace they were made in. A tool error is marked in the output's
-// text, as chat completions marks it.
-func chatGPTItems(m Message) []responses.ResponseInputItemUnionParam {
-	items := make([]responses.ResponseInputItemUnionParam, 0, 1+len(m.ToolCalls)+len(m.ToolResults))
-	for _, r := range m.ToolResults {
-		content := r.Content
-		if r.IsError {
-			content = toolErrorPrefix + content
-		}
-		item := responses.ResponseInputItemParamOfFunctionCallOutput(content)
-		item.OfFunctionCallOutput.CallID = openai.String(r.CallID)
-		item.OfFunctionCallOutput.Namespace = openai.String(toolNamespace)
-		items = append(items, item)
-	}
-	if m.Text != "" || (m.Role == RoleUser && len(m.ToolResults) == 0) {
-		items = append(items, responses.ResponseInputItemParamOfMessage(m.Text, responses.EasyInputMessageRole(m.Role)))
-	}
-	for _, call := range m.ToolCalls {
-		item := responses.ResponseInputItemParamOfFunctionCall(cmp.Or(string(call.Input), "{}"), call.ID, call.Name)
-		item.OfFunctionCall.Namespace = openai.String(toolNamespace)
-		items = append(items, item)
-	}
-	return items
 }

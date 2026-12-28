@@ -12,7 +12,7 @@ import (
 // reasoning above all. Provider names the provider that produced it, since no
 // other can read it back.
 //
-// A chatgpt provider's items are the turn's Responses output items, and an
+// A Responses API provider's items are the turn's output items, and an
 // anthropic one's are its content blocks, each in the order they came. Any
 // other provider's one item holds the fields of the turn's reasoning
 // (reasoningOf).

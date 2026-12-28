@@ -2,6 +2,8 @@ package adapter
 
 import (
 	"errors"
+	"net/http"
+	"net/http/httptest"
 	"slices"
 	"testing"
 
@@ -64,6 +66,43 @@ func TestBuildStepper(t *testing.T) {
 		t.Run(string(typ), func(t *testing.T) {
 			if _, err := BuildStepper(configfile.Provider{Type: typ}); err == nil {
 				t.Fatal("a provider without a key must not build")
+			}
+		})
+	}
+}
+
+func TestOpenAIInferenceAPI(t *testing.T) {
+	for _, tt := range []struct {
+		name, setting, endpoint, response string
+	}{
+		{"default", "", "/v1/chat/completions", `{"choices":[{"message":{"content":"reviewed"},"finish_reason":"stop"}]}`},
+		{"responses", "    api: responses\n", "/v1/responses",
+			`{"status":"completed","output":[{"type":"message","role":"assistant","content":[{"type":"output_text","text":"reviewed"}]}]}`},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Setenv("TEST_PROVIDER_KEY", "test-key")
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.URL.Path != tt.endpoint || r.Header.Get("Authorization") != "Bearer test-key" {
+					t.Errorf("incorrect endpoint or authentication for %s", r.URL.Path)
+					w.WriteHeader(http.StatusBadRequest)
+					return
+				}
+				w.Header().Set("Content-Type", "application/json")
+				_, _ = w.Write([]byte(tt.response))
+			}))
+			t.Cleanup(srv.Close)
+			f := configfiletest.Load(t, "providers:\n  p:\n    type: openai\n"+tt.setting+
+				"    baseUrl: "+srv.URL+"/v1\n    apiKey: { env: TEST_PROVIDER_KEY }\n"+minimalFile)
+			steppers := Steppers{Build: BuildStepper}
+			s, err := steppers.Stepper(f, nil, "p")
+			if err != nil {
+				t.Fatal(err)
+			}
+			resp, err := s.Step(t.Context(), model.StepRequest{
+				Model: "test-model", Messages: []model.Message{{Role: model.RoleUser, Text: "review"}},
+			})
+			if err != nil || resp.Text != "reviewed" || resp.ChatGPTPlan {
+				t.Fatalf("response = %+v, %v", resp, err)
 			}
 		})
 	}

@@ -36,6 +36,7 @@ Everything else is optional:
 | ------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
 | `type`        | `openrouter`, `openai`, `anthropic`, `opencode` or `chatgpt`                                                                                  |
 | `apiKey`      | its key, required except for `chatgpt`, which uses a stored sign-in                                                                           |
+| `api`         | `responses` to use the Responses API for an [OpenAI provider](#openai). Omit it for Chat Completions.                                         |
 | `baseUrl`     | its API's URL, the type's default unless set                                                                                                  |
 | `pricing`     | the prices of a provider that reports no cost, keyed by model id or [floating alias](#floating-model-aliases) ([local models](#local-models)) |
 | `retries`     | how many more times a failed model step is tried, from 0 to 5, and 0 unless set ([retries](#retries))                                         |
@@ -316,12 +317,15 @@ model twice, as one that ignores its page cursor does, fails the request.
 #### OpenAI
 
 A provider of type `openai` accepts aliases such as `~sol-latest` and
-`~astra-latest`:
+`~astra-latest`. Set `api: responses` to use the Responses API for
+models that require it for tool calling, such as Sol and Astra.
+Omit `api` for a model or gateway that serves Chat Completions.
 
 ```yaml
 providers:
   openai:
     type: openai
+    api: responses
     apiKey: { env: OPENAI_API_KEY }
 review:
   model: openai/~sol-latest
@@ -335,8 +339,12 @@ then uses the same numeric version selection as [ChatGPT](#chatgpt-plans).
 For example, `gpt-6.10-sol` ranks above `sol-6.9`. IDs with preview,
 date or other nonnumeric suffixes are excluded. Any matching family works
 without a mapping in kritika. An OpenAI-compatible server must expose
-`/models` with versioned IDs to support these aliases. The selected model
-must support the Chat Completions API this provider uses.
+`/models` with versioned IDs to support these aliases, and the selected
+inference endpoint to serve the calls.
+
+The Responses adapter sends the conversation with `store: false` and uses
+the configured API key and model pricing. The `api` setting applies to
+inference calls. Embeddings still use the provider's embeddings endpoint.
 
 ### ChatGPT plans
 
@@ -623,12 +631,12 @@ confidence:
 
 Each provider type gets the level in its own form:
 
-| Type                 | Sent as                | Notes                                                                                               |
-| -------------------- | ---------------------- | --------------------------------------------------------------------------------------------------- |
-| `openrouter`         | `reasoning.effort`     | OpenRouter maps a level a model lacks to the nearest it takes, for each model in the request's list |
-| `openai`, `opencode` | `reasoning_effort`     | a model that takes no reasoning effort refuses the request. Leave its effort unset                  |
-| `chatgpt`            | `reasoning.effort`     | the model must support the chosen level                                                             |
-| `anthropic`          | `output_config.effort` | the Messages API runs from `low` to `max`, so `none` and `minimal` go out as `low`. Unset as above  |
+| Type                                        | Sent as                | Notes                                                                                               |
+| ------------------------------------------- | ---------------------- | --------------------------------------------------------------------------------------------------- |
+| `openrouter`                                | `reasoning.effort`     | OpenRouter maps a level a model lacks to the nearest it takes, for each model in the request's list |
+| `openai` using Chat Completions, `opencode` | `reasoning_effort`     | a model that takes no reasoning effort refuses the request. Leave its effort unset                  |
+| `openai` using Responses, `chatgpt`         | `reasoning.effort`     | the model must support the chosen level                                                             |
+| `anthropic`                                 | `output_config.effort` | the Messages API runs from `low` to `max`, so `none` and `minimal` go out as `low`. Unset as above  |
 
 Both are set in the configuration file. In Helm, use
 `config.review.effort` and `config.confidence.effort`. The dashboard's
@@ -644,19 +652,19 @@ goes on from what it worked out, not only from the calls it made. Follow-ups
 work the same way, and so does a re-review that carries on the last review's
 conversation.
 
-| Type                               | What goes back with an earlier step                                                         |
-| ---------------------------------- | ------------------------------------------------------------------------------------------- |
-| `anthropic`                        | every content block as it came, the thinking blocks included                                |
-| `openrouter`, `openai`, `opencode` | `reasoning_content`, `reasoning` and `reasoning_details`, those of them that the answer had |
-| `chatgpt`                          | every output item as it came, the encrypted reasoning included                              |
+| Type                                                      | What goes back with an earlier step                                                         |
+| --------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
+| `anthropic`                                               | every content block as it came, the thinking blocks included                                |
+| `openrouter`, `openai` using Chat Completions, `opencode` | `reasoning_content`, `reasoning` and `reasoning_details`, those of them that the answer had |
+| `openai` using Responses, `chatgpt`                       | every output item as it came, the encrypted reasoning included                              |
 
 Reasoning goes back only to the provider that returned it. A fallback on
 another provider gets each earlier step as its text and tool calls.
 
-If a provider refuses a request that holds reasoning, kritika sends the
-request once more without it. A `chatgpt` provider says when the reasoning is
-the cause. Other providers do not, so kritika does this after each 400 and 422
-from them. DeepSeek also refuses a conversation in which no step has
+kritika drops earlier reasoning and sends the request once more when a
+Responses provider rejects the encrypted reasoning, or when a provider
+using Chat Completions or Messages answers 400 or 422. DeepSeek also
+refuses a conversation in which no step has
 `reasoning_content`, for example when it takes over as the fallback. kritika
 then sends the request once more with that field empty.
 

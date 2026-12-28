@@ -206,7 +206,7 @@ func TestChatGPTReplayable(t *testing.T) {
 		{"a malformed item", turn(reasoning, call, message, `{"type":`), testPlan, false},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			if got := replayable(tt.m, tt.provider); got != tt.want {
+			if got := replayable(tt.m, tt.provider, toolNamespace); got != tt.want {
 				t.Fatalf("replayable = %v, want %v", got, tt.want)
 			}
 		})
