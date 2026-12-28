@@ -15,8 +15,8 @@ importers:
         specifier: ^6.0.0
         version: 6.0.0
       '@tanstack/svelte-query':
-        specifier: ^6.4.13
-        version: 6.4.13(svelte@5.63.0)
+        specifier: ^6.4.14
+        version: 6.4.14(svelte@5.63.0)
     devDependencies:
       '@axe-core/playwright':
         specifier: ^4.14.1
@@ -40,8 +40,8 @@ importers:
         specifier: ^4.3.5
         version: 4.3.5(vite@8.4.6(jiti@2.7.0))
       '@tanstack/svelte-query-devtools':
-        specifier: ^6.4.13
-        version: 6.4.13(@tanstack/svelte-query@6.4.13(svelte@5.63.0))(svelte@5.63.0)
+        specifier: ^6.4.14
+        version: 6.4.14(@tanstack/svelte-query@6.4.14(svelte@5.63.0))(svelte@5.63.0)
       '@typescript/native':
         specifier: npm:typescript@^7.1.2
         version: typescript@7.1.2
@@ -603,25 +603,25 @@ packages:
     resolution: {integrity: sha512-DIpUSOhPfQ7u/qfUi/Wgm0wBO56MyBYXGvnlI0NcauDRPqdBUlAZZjW2Dxm92m+k1UWVhKw8YJ4f47+75Aujyw==}
     engines: {node: '>=20'}
 
-  '@tanstack/query-core@5.108.10':
-    resolution: {integrity: sha512-/zvNRtTcdAwooC1zwUYbKBGS+/hEb2cBDqYK7fNjVIa4MiNlURN6LL4Eagb3ZQexJoIGcgSq8j2rW4SyFMFGEg==}
+  '@tanstack/query-core@5.108.11':
+    resolution: {integrity: sha512-+sNEl9tmsH9Zb2uQYH72ykLzINthofxFpaJP0F4vXpER7ok+EDXeJDq4bv50rMEpADd/RsTWuVkFecUOmnfbhQ==}
 
-  '@tanstack/query-devtools@5.108.10':
-    resolution: {integrity: sha512-FO1fpuyWgv1obzFkr6QOSNLt67roSBANLyAqLEQJ6LYSBVTe6dIIA31V1Kee0nnYQ/J+dDhl9j6TJH/o4hZ1Dg==}
+  '@tanstack/query-devtools@5.108.11':
+    resolution: {integrity: sha512-k8X53I0Es++WUJp/Ph7CapX3tyrBhzPuTLvkAiNVXfGs6g/wYpBjVwO+HI4OjTAmMX07x86YChYRs1VaUN/bew==}
 
   '@tanstack/solid-virtual@3.13.53':
     resolution: {integrity: sha512-LUdGSmkTkwtpUea4w7bJp6N6ErnNkWT5iXpvn0mI9ijjtVrOa0JkSX8ZhQfNZxbhm4cnlGYbz/U1SQn/LqSNlw==}
     peerDependencies:
       solid-js: ^1.3.0
 
-  '@tanstack/svelte-query-devtools@6.4.13':
-    resolution: {integrity: sha512-z2GIFjQf1NmuHCe0dC/LE6ofM8NmehG5jAtMgGvXKKCrPpPO57xCB4obFKkZVHlX4nocywQYF1GsUGQyQuRLVg==}
+  '@tanstack/svelte-query-devtools@6.4.14':
+    resolution: {integrity: sha512-7l88Stc//lI3BYfFPmKSrXtjJznTU3hL46ln9OIY45MbMJbscX8ktoEoYUxQR0qNrI8J0lSWVt+x+S9zN8hbGA==}
     peerDependencies:
-      '@tanstack/svelte-query': ^6.4.13
+      '@tanstack/svelte-query': ^6.4.14
       svelte: ^5.25.0
 
-  '@tanstack/svelte-query@6.4.13':
-    resolution: {integrity: sha512-CHmiCfrxCNgGk8chksf+E9OV+7EwdgS+OJE19iSz/6mSDkqk2gBg1blAsw6pAcJsAqWhQs6GaVnReJkKKsqSZA==}
+  '@tanstack/svelte-query@6.4.14':
+    resolution: {integrity: sha512-nYUJ/A5RsilURZNOilIalJOiAad7HRVy55N9HRgNg9h0K/DNyf3HXhVNUJnTDeWT0ilWTM7Z3tVK6Xs4idDr3A==}
     peerDependencies:
       svelte: ^5.25.0
 
@@ -1830,16 +1830,16 @@ snapshots:
     dependencies:
       remove-accents: 0.5.0
 
-  '@tanstack/query-core@5.108.10': {}
+  '@tanstack/query-core@5.108.11': {}
 
-  '@tanstack/query-devtools@5.108.10':
+  '@tanstack/query-devtools@5.108.11':
     dependencies:
       '@kobalte/core': 0.13.14(solid-js@1.9.21)
       '@solid-primitives/keyed': 1.5.3(solid-js@1.9.21)
       '@solid-primitives/resize-observer': 2.2.0(solid-js@1.9.21)
       '@solid-primitives/storage': 1.3.11(solid-js@1.9.21)
       '@tanstack/match-sorter-utils': 9.2.6
-      '@tanstack/query-core': 5.108.10
+      '@tanstack/query-core': 5.108.11
       '@tanstack/solid-virtual': 3.13.53(solid-js@1.9.21)
       solid-js: 1.9.21
       solid-transition-group: 0.2.3(solid-js@1.9.21)
@@ -1850,16 +1850,16 @@ snapshots:
       '@tanstack/virtual-core': 3.19.11
       solid-js: 1.9.21
 
-  '@tanstack/svelte-query-devtools@6.4.13(@tanstack/svelte-query@6.4.13(svelte@5.63.0))(svelte@5.63.0)':
+  '@tanstack/svelte-query-devtools@6.4.14(@tanstack/svelte-query@6.4.14(svelte@5.63.0))(svelte@5.63.0)':
     dependencies:
-      '@tanstack/query-devtools': 5.108.10
-      '@tanstack/svelte-query': 6.4.13(svelte@5.63.0)
+      '@tanstack/query-devtools': 5.108.11
+      '@tanstack/svelte-query': 6.4.14(svelte@5.63.0)
       esm-env: 1.2.2
       svelte: 5.63.0
 
-  '@tanstack/svelte-query@6.4.13(svelte@5.63.0)':
+  '@tanstack/svelte-query@6.4.14(svelte@5.63.0)':
     dependencies:
-      '@tanstack/query-core': 5.108.10
+      '@tanstack/query-core': 5.108.11
       svelte: 5.63.0
 
   '@tanstack/virtual-core@3.19.11': {}
