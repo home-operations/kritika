@@ -48,6 +48,10 @@ func TestTransient(t *testing.T) {
 		{"a cut connection", io.ErrUnexpectedEOF, true},
 		{"the request's deadline", context.DeadlineExceeded, true},
 		{"anything else", errors.New("response has no choices"), false},
+		{"a model's outage and a fallback's refusal", &modelErrors{errs: []error{
+			fmt.Errorf("%w: overloaded", ErrUnavailable), &openai.Error{StatusCode: http.StatusConflict,
+				Response: &http.Response{Header: http.Header{"X-Should-Retry": {"true"}}}},
+		}}, true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
