@@ -14,7 +14,7 @@
   },
   "dependencies": {
     "@fontsource-variable/red-hat-mono": "^6.0.0",
-    "@fontsource-variable/schibsted-grotesk": "^6.0.0",
+    "@fontsource-variable/schibsted-grotesk": "^6.0.1",
     "@tanstack/svelte-query": "^6.4.14"
   },
   "devDependencies": {
