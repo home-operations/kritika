@@ -448,12 +448,11 @@ chunk drawn from its target's distribution.
 
 Recall@10 compares the application's ten results with an exact search of the
 same generation, made before any vector index exists. Every search runs the
-application's SQL as the application role, with row-level security,
-`vchordrq.prefilter` on and pgx's statement cache. After five executions,
-Postgres can therefore switch to a generic plan, as it does in production. The
-timed loop runs each query once, after an untimed pass that warms the cache and
-logs the first query's `EXPLAIN (ANALYZE, BUFFERS)`. This is a warm,
-single-client measurement under the integration task's race detector, on
+application's SQL as the application role, with row-level security and
+`vchordrq.prefilter` on. Postgres plans each search as it runs, as it does in
+production. The timed loop runs each query once, after an untimed pass that
+warms the cache and logs the first query's `EXPLAIN (ANALYZE, BUFFERS)`. This is
+a warm, single-client measurement under the integration task's race detector, on
 synthetic data. It is not evidence of production recall or an SLO.
 
 ### Local measurement, 2026-11-20
@@ -471,7 +470,9 @@ with `ghcr.io/home-operations/vchord:1.3.0` mounted.
 The table held 3,000,000 chunks of 1,024 dimensions in 434 repositories. Each
 cell gives the p50 and p95 latency in milliseconds over 50 queries, then
 recall@10. Other workloads shared the host during the VectorChord 1.3.0 runs
-and the end of the 1.1.1 run, so compare layouts within one run. On 1.1.1:
+and the end of the 1.1.1 run, so compare layouts within one run. These runs
+used pgx's statement cache, as kritika did then. After five executions of a
+search, Postgres could therefore switch to a generic plan. On 1.1.1:
 
 | Layout           | 1,000 chunks    | 10,000 chunks       | 100,000 chunks      |
 | ---------------- | --------------- | ------------------- | ------------------- |
