@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.1.0](https://github.com/home-operations/kritika/compare/0.0.138...0.1.0) (2026-12-29)
+
+
+### Bug Fixes
+
+* **store:** plan each statement for the account that it reads ([a5be819](https://github.com/home-operations/kritika/commit/a5be81963b7a3c430ab661fdeff88106e4db6a34))
+
+
+### Miscellaneous Chores
+
+* **github-action:** update action jdx/mise-action (v5.7.0 → v5.7.1) ([#1821](https://github.com/home-operations/kritika/issues/1821)) ([a42805b](https://github.com/home-operations/kritika/commit/a42805b2614bbcc8890fe0fbda5e61340aae1458))
+* **npm:** update dependency bits-ui (2.24.3 → 2.24.4) ([#1819](https://github.com/home-operations/kritika/issues/1819)) ([2dc0f89](https://github.com/home-operations/kritika/commit/2dc0f899197025c98096cc4175c563690b26a396))
+* **npm:** update dependency oxlint (1.99.0 → 1.100.0) ([#1822](https://github.com/home-operations/kritika/issues/1822)) ([98f5274](https://github.com/home-operations/kritika/commit/98f5274bc535ecc71ce17dad8548f7fc1eceefc9))
+
 ## [0.0.138](https://github.com/home-operations/kritika/compare/0.0.137...0.0.138) (2026-12-28)
 
 
