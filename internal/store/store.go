@@ -57,6 +57,14 @@ func newPool(ctx context.Context, url, application string, statementTimeout time
 // and tuning's Store.PingTimeout is its ping bound, unless the URI names its
 // own with pool_max_conns or pool_ping_timeout. pgx already read those by the
 // time that the configuration is parsed.
+//
+// A statement is planned each time that it runs, unless the URI names another
+// default_query_exec_mode. pgx's own default prepares it once per connection,
+// and Postgres can then keep one plan for every account, because row-level
+// security reads the account from a setting and not from a parameter. A plan
+// made for an account with few rows can scan all of a large account's rows
+// again and again. plan_cache_mode has no effect on a statement with no
+// parameters.
 func poolConfig(url, application string, statementTimeout time.Duration, maxConns int32) (*pgxpool.Config, error) {
 	cfg, err := pgxpool.ParseConfig(url)
 	if err != nil {
@@ -67,6 +75,9 @@ func poolConfig(url, application string, statementTimeout time.Duration, maxConn
 	}
 	if !strings.Contains(url, "pool_ping_timeout") {
 		cfg.PingTimeout = tuning.Get().Store.PingTimeout
+	}
+	if !strings.Contains(url, "default_query_exec_mode") {
+		cfg.ConnConfig.DefaultQueryExecMode = pgx.QueryExecModeCacheDescribe
 	}
 	params := cfg.ConnConfig.RuntimeParams
 	params[applicationNameParam] = application

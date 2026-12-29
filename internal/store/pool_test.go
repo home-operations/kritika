@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/home-operations/kritika/internal/tuning"
+	"github.com/jackc/pgx/v5"
 )
 
 func TestPoolConfig(t *testing.T) {
@@ -45,6 +46,23 @@ func TestPoolConfig(t *testing.T) {
 				t.Errorf("statement_timeout = %q, want %q", params["statement_timeout"], tt.wantTimeout)
 			}
 		})
+	}
+}
+
+// TestPoolConfigExecMode: no statement keeps a plan on its connection, unless
+// the URI asks for that.
+func TestPoolConfigExecMode(t *testing.T) {
+	for url, want := range map[string]pgx.QueryExecMode{
+		"postgres://u:p@db/kritika":                                         pgx.QueryExecModeCacheDescribe,
+		"postgres://u:p@db/kritika?default_query_exec_mode=cache_statement": pgx.QueryExecModeCacheStatement,
+	} {
+		cfg, err := poolConfig(url, "kritika-test", 0, 16)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := cfg.ConnConfig.DefaultQueryExecMode; got != want {
+			t.Errorf("%s: DefaultQueryExecMode = %s, want %s", url, got, want)
+		}
 	}
 }
 

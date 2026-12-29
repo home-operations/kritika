@@ -306,6 +306,12 @@ under the Cluster's `postgresql.parameters`.
 
 A `pool_ping_timeout` in a URI
 replaces that pool's five-second bound on a ping of an idle connection.
+
+Postgres plans each statement every time that it runs, so the plan fits the
+account that it reads. A `default_query_exec_mode` in a URI replaces that. With
+`cache_statement`, a connection can keep one plan for all accounts. A plan made
+for an account with little data can then take minutes for a large one.
+
 CNPG's `cnpg_backends_total` metric shows what each `application_name`
 holds. `kritika-app` counts the replicas' application pools, which also write
 what runner Jobs report to the gateway. Runner Jobs open no connection of their
