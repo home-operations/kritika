@@ -9,11 +9,11 @@ importers:
   .:
     dependencies:
       '@fontsource-variable/red-hat-mono':
-        specifier: ^6.0.0
-        version: 6.0.0
-      '@fontsource-variable/schibsted-grotesk':
         specifier: ^6.0.1
         version: 6.0.1
+      '@fontsource-variable/schibsted-grotesk':
+        specifier: ^6.0.2
+        version: 6.0.2
       '@tanstack/svelte-query':
         specifier: ^6.4.15
         version: 6.4.15(svelte@5.63.1)
@@ -104,11 +104,11 @@ packages:
   '@floating-ui/utils@0.2.12':
     resolution: {integrity: sha512-HpCo8tmWzLVad5s2d19EhAz5zqrrQ6s69qd6moPMQvkOuSwDT1YgRfWSVuc4ennqrgv3OHppiOGMQ7oC13yIww==}
 
-  '@fontsource-variable/red-hat-mono@6.0.0':
-    resolution: {integrity: sha512-so5CRRnlUUfL3O5cnCDrE7Z1+wQ0j8tYoXbwCKBV49k7gP0bKmD5Dp5Dk1vWs2OYy5goFR87dTTWDN99og8fZQ==}
+  '@fontsource-variable/red-hat-mono@6.0.1':
+    resolution: {integrity: sha512-kn4n+wr7FayaUFxyc50shYyh/v/PjlLB2ebn/FB3p3S0WCCfZQIJL0Rpa56hyA5MozsSJF8t4aJcVPzF7PMgIA==}
 
-  '@fontsource-variable/schibsted-grotesk@6.0.1':
-    resolution: {integrity: sha512-zFRV+tYg8CNX9I22UvAG/RGOj+oeobfH2DeyVcyoDWvsiXXjpPx/hs0glx5LDWc3kAB99RvncrB5gG2yJfv+pw==}
+  '@fontsource-variable/schibsted-grotesk@6.0.2':
+    resolution: {integrity: sha512-5KmO9us4Dx7dEb8pBHOodRlphFLa+ga3XvfWsK7JgPV7FzKcnSv3lshrwUg2Oa/p3mSuEo76ik1bVyijwjYuIg==}
 
   '@internationalized/date@3.12.4':
     resolution: {integrity: sha512-M1dEn4c1U1HsSlaVR8upZtSqvXrTkHDfv18H01uCSJyjVLDxnBR38v/fMxecmlwXKR4i9HeZcmgQAPE6A+aGJQ==}
@@ -1430,9 +1430,9 @@ snapshots:
 
   '@floating-ui/utils@0.2.12': {}
 
-  '@fontsource-variable/red-hat-mono@6.0.0': {}
+  '@fontsource-variable/red-hat-mono@6.0.1': {}
 
-  '@fontsource-variable/schibsted-grotesk@6.0.1': {}
+  '@fontsource-variable/schibsted-grotesk@6.0.2': {}
 
   '@internationalized/date@3.12.4':
     dependencies:
