@@ -152,7 +152,7 @@
           <ReviewStatusTile status={r.status} />
           <!-- A completed review's counts are on the Findings tab and panel already. -->
           {#if r.status !== 'completed'}
-            <p class="m-0 text-ui-sm text-muted" aria-label="Review outcome">
+            <p class="m-0 text-ui-sm text-muted" role="note" aria-label="Review outcome">
               {#if isActive(r.status)}<span>Review in progress. Findings are not final.</span>
               {:else if r.status === 'skipped'}<span>No review performed. {skippedReason(r)}</span>
               {:else}<span>Review incomplete. {openFindings} open {openFindings === 1 ? 'finding' : 'findings'} recorded; this is not a clean review.</span>{/if}
