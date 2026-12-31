@@ -13,8 +13,8 @@
     "lint": "oxlint --deny-warnings"
   },
   "dependencies": {
-    "@fontsource-variable/red-hat-mono": "^6.0.0",
-    "@fontsource-variable/schibsted-grotesk": "^6.0.1",
+    "@fontsource-variable/red-hat-mono": "^6.0.1",
+    "@fontsource-variable/schibsted-grotesk": "^6.0.2",
     "@tanstack/svelte-query": "^6.4.15"
   },
   "devDependencies": {
