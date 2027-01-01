@@ -1,5 +1,26 @@
 # Changelog
 
+## [0.1.1](https://github.com/home-operations/kritika/compare/0.1.0...0.1.1) (2027-01-01)
+
+
+### Miscellaneous Chores
+
+* **github-action:** update action jdx/mise-action (v5.7.1 → v5.8.0) ([#1835](https://github.com/home-operations/kritika/issues/1835)) ([a050045](https://github.com/home-operations/kritika/commit/a0500459196f45808e512cef495501c33d4883c9))
+* **github-release:** update release home-operations/flate (v0.8.3 → v0.8.4) ([#1839](https://github.com/home-operations/kritika/issues/1839)) ([bbb682c](https://github.com/home-operations/kritika/commit/bbb682cb93d3954279561441c89f7e22cc344ec4))
+* **go:** update module github.com/openai/openai-go/v4 (v4.16.1 → v4.17.0) ([#1831](https://github.com/home-operations/kritika/issues/1831)) ([1c4bf7d](https://github.com/home-operations/kritika/commit/1c4bf7d2798d4bb56925f013ac1244d27c1e6cd7))
+* **go:** update module gitlab.com/gitlab-org/api/client-go/v3 (v3.75.0 → v3.80.0) ([#1825](https://github.com/home-operations/kritika/issues/1825)) ([3d929d4](https://github.com/home-operations/kritika/commit/3d929d4e61bb650ddb4d5a8fac72dce49b1af1d1))
+* **go:** update module gitlab.com/gitlab-org/api/client-go/v3 (v3.80.0 → v3.81.1) ([#1836](https://github.com/home-operations/kritika/issues/1836)) ([0571638](https://github.com/home-operations/kritika/commit/0571638ca8ad7a7b9f883c50b0a68578546ae8eb))
+* **mise:** update tool github:oxc-project/oxc (0.84.0 → 0.85.0) ([#1832](https://github.com/home-operations/kritika/issues/1832)) ([f4718db](https://github.com/home-operations/kritika/commit/f4718dbf49c67a351800a947b8e3c9a6009b3601))
+* **npm:** update dependency astro (7.5.3 → 7.5.4) ([#1824](https://github.com/home-operations/kritika/issues/1824)) ([7f46ce2](https://github.com/home-operations/kritika/commit/7f46ce2aa2506da5175f817ced28c62d37dd6470))
+* **npm:** update dependency astro (7.5.4 → 7.5.5) ([#1829](https://github.com/home-operations/kritika/issues/1829)) ([aa411e9](https://github.com/home-operations/kritika/commit/aa411e90a5ab399be420f93b62cce57f5c52a54b))
+* **npm:** update dependency astro (7.5.5 → 7.5.6) ([#1840](https://github.com/home-operations/kritika/issues/1840)) ([34690bc](https://github.com/home-operations/kritika/commit/34690bcb3ff271bfb04d9af22aa78dd04565615d))
+* **npm:** update dependency bits-ui (2.24.4 → 2.24.5) ([#1833](https://github.com/home-operations/kritika/issues/1833)) ([7d565a3](https://github.com/home-operations/kritika/commit/7d565a388c61e042141a4ccb270f0b31bc514872))
+* **npm:** update dependency marked (18.4.4 → 18.4.5) ([#1827](https://github.com/home-operations/kritika/issues/1827)) ([7b7dd4f](https://github.com/home-operations/kritika/commit/7b7dd4f2c2fe52f82a031ae9dc2149de0adb0cfe))
+* **npm:** update dependency svelte (5.63.0 → 5.63.1) ([#1830](https://github.com/home-operations/kritika/issues/1830)) ([ce3925e](https://github.com/home-operations/kritika/commit/ce3925e555b104b1da925ddb75827a108c7ff6ba))
+* **npm:** update dependency svelte (5.63.1 → 5.64.0) ([#1838](https://github.com/home-operations/kritika/issues/1838)) ([74307d2](https://github.com/home-operations/kritika/commit/74307d269f7c4bdbcec4a093f729425b2d28c8a4))
+* **npm:** update fontsource monorepo ([#1834](https://github.com/home-operations/kritika/issues/1834)) ([6832da3](https://github.com/home-operations/kritika/commit/6832da3d8cd9a2dbee015a96dfd82061a6082dbb))
+* **npm:** update shiki monorepo (4.8.2 → 4.8.3) ([#1828](https://github.com/home-operations/kritika/issues/1828)) ([6c60e16](https://github.com/home-operations/kritika/commit/6c60e166248510527450529c2cb24811f65689bc))
+
 ## [0.1.0](https://github.com/home-operations/kritika/compare/0.0.138...0.1.0) (2026-12-29)
 
 
